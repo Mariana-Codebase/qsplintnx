@@ -62,13 +62,15 @@ banner "4. through splintd: data passes, line changes are refused"
 ./sertest -e -p "$PUBLIC" || fail "patched sertest"
 
 banner "5. the stock stty utility gets the same answer"
-stty < "$PUBLIC" >/tmp/stty_ser.out 2>&1 && echo "stty (read): ok" || fail "stty read"
-head -3 /tmp/stty_ser.out
-if stty baud=9600 < "$PUBLIC" 2>/tmp/stty_ser.err; then
-    fail "stty baud=9600 was not refused"
-else
-    echo "stty baud=9600: refused ($(cat /tmp/stty_ser.err))"
-fi
+# QNX stty exits 0 even when its tcsetattr() fails, so its exit status says
+# nothing. What matters is the speed the driver reports afterwards.
+baud_of() { stty < "$PUBLIC" 2>/dev/null | sed -n 's/.*baud=\([0-9]*\).*/\1/p'; }
+B0=$(baud_of)
+echo "driver reports baud=$B0"
+stty baud=9600 < "$PUBLIC"
+B1=$(baud_of)
+echo "after 'stty baud=9600': driver reports baud=$B1"
+[ -n "$B0" ] && [ "$B0" = "$B1" ] || fail "stty changed the line speed through splintd"
 
 banner "6. what splintd recorded"
 ./splintctl -c "$CTL" stats
