@@ -265,14 +265,87 @@ traffic:
       rate 48 per s client "can_client"
     }
 
+## A stock QNX driver: devc-ser8250 on /dev/ser2
+
+Everything above protects `vendor_can`, a driver written for this project. To
+check that nothing depends on that, the same daemon was put in front of a driver
+we did not write: `devc-ser8250`, the serial driver in the QNX 8.0 boot image.
+The image's own startup script starts it (`devc-ser8250 -e`) and it serves
+`/dev/ser1` (the console) and `/dev/ser2`. The demo never starts, stops,
+relocates or reconfigures it.
+
+QEMU gets a second UART whose output goes to a host file, so data written to
+`/dev/ser2` can be checked from outside the VM:
+
+    qemu-system-x86_64 ... -serial stdio -serial file:ser2.out
+
+`splintd` shadows `/dev/ser2` only, with `demo/rules/stock-ser2.rules` (signed).
+The ruleset is attack-surface reduction rather than a fix for a known bug: it
+freezes the port's line settings and modem-control lines and leaves the data
+path alone. The codes come from `<sys/dcmd_chr.h>` in SDP 8.0, and the client
+prints the values the compiler produced, which match:
+
+    dcmd TCGETATTR=0x404c7413 TCSETATTR=0x804c7414 SERCTL=0x80040314
+
+`demo/run_stockdrv.sh` on target (abridged):
+
+    1. devc-ser8250 -e, pid 188422, binary /proc/boot/devc-ser8250
+    2. no splintd:       tcsetattr rc=0, speed 57600 -> 9600; SERCTL -> EOK
+    3. splintd: QSplintNX by MarianaCodebase; ruleset stock-ser2.rules
+                signature verified (provenance OK)
+    4. through splintd:  tcgetattr ok, write ok
+                         tcsetattr rc=-1 errno=1 (Operation not permitted)
+                         speed after: 57600 (driver state unchanged)
+                         SERCTL -> 1 (Operation not permitted)
+    5. stty baud=9600 < /dev/ser2 -> driver still reports baud=57600
+    6. splintctl events:
+       client=sertest op=devctl dcmd=0x804c7414 BLOCK rule=SER2-LOCK-TCSANOW lat=731ns
+       client=sertest op=devctl dcmd=0x80040314 BLOCK rule=SER2-LOCK-MODEM   lat=1693ns
+       client=sh      op=devctl dcmd=0x804c7414 BLOCK rule=SER2-LOCK-TCSANOW lat=561ns
+       forward errors 0
+    7. driver pid before: 188422  now: 188422
+    8. splintd stopped:  tcsetattr accepted again, speed 57600 -> 9600
+    STOCKDRV_RC=0
+
+On the host, `ser2.out` holds the three marker lines the client wrote, one per
+run, so data reached the UART with and without the shadow:
+
+    SPLINT_SER2_DATA baseline pid=1114131
+    SPLINT_SER2_DATA patched pid=1159189     (same pid as the events above)
+    SPLINT_SER2_DATA baseline pid=1282067
+
+The console on `/dev/ser1` was the terminal the demo ran on and kept working,
+which is the check that a shadow on one path leaves the driver's other paths
+alone.
+
+Three things this run showed that are worth stating:
+
+* QNX `stty` exits 0 even when its `tcsetattr()` fails, so the demo checks the
+  speed the driver reports afterwards rather than stty's status. Software that
+  ignores the error does not get its change applied either; it just does not
+  learn about it.
+* The `stty` event says `client=sh`. Client identity is resolved when the path
+  is opened, and here the shell opened `/dev/ser2` for the redirect and stty
+  inherited the descriptor. Rules keyed on client name or uid/gid see the
+  opener, so a descriptor passed to another process keeps the opener's identity.
+* `splintctl stats` showed a mean latency near 0.9 ms on this port. That figure
+  is the forwarded operation end to end, including the UART write and drain at
+  57600 baud. The decision itself is the `lat=` in the events, 0.5 to 1.7 us.
+
+This covers one stock driver class (character/serial). Block devices, the
+network stack and drivers that hand data over shared memory have not been
+tried.
+
 ## Reproducing
 
 `demo/run_demo.sh` runs the whole sequence on the target (steps 1-7 above, the
 S2 bypass check at step 8 and the control-channel isolation check at step 9 when
 `SECPOL=1`). `demo/run_shadow.sh` runs the shadow-mode interposition, and
 `demo/run_bench.sh` runs the latency benchmark (`LOAD=1` adds a background flood,
-`SECPOL=1` reports absolute through-splintd latency on the secure image). The
-transcripts in this document are their output on the secure image.
+`SECPOL=1` reports absolute through-splintd latency on the secure image).
+`demo/run_stockdrv.sh` runs the stock-driver check above; it needs the second
+UART on the QEMU command line. The transcripts in this document are their
+output on the target.
 
 Notes from this develop-mode run, to tighten in a full `--secpol=secure` policy:
 `secpolgenerate` logged two uncovered accesses that develop mode allowed and a

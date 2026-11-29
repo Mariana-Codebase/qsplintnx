@@ -114,13 +114,19 @@ now refused, and nothing in the driver changed.
 Each of these is its own short script, and each has a matching section in
 `docs/qemu-validation.md`:
 
-- `./run_shadow.sh` — interpose on the driver's *original* path with
+- `./run_shadow.sh`: interpose on the driver's *original* path with
   `_RESMGR_FLAG_BEFORE`, no relocation.
-- `LOAD=1 ./run_bench.sh` — per-message latency, min/p50/p99, under a flood.
-- `SECPOL=1 ./run_fail.sh` — what happens when `splintd` crashes: relocated mode
+- `LOAD=1 ./run_bench.sh`: per-message latency, min/p50/p99, under a flood.
+- `SECPOL=1 ./run_fail.sh`: what happens when `splintd` crashes. Relocated mode
   fails closed (the driver is never re-exposed), shadow mode fails open.
-- `SECPOL=1 ./run_watchdog.sh` — a liveness watchdog catches a `splintd` that is
+- `SECPOL=1 ./run_watchdog.sh`: a liveness watchdog catches a `splintd` that is
   alive but wedged and forces a respawn.
+- `./run_stockdrv.sh`: the same daemon in front of a driver nobody wrote for
+  this project, the stock `devc-ser8250` from the boot image, on `/dev/ser2`.
+  Line settings and modem control are frozen, data still flows, and the driver
+  keeps its pid. Under QEMU, add a second UART first
+  (`-serial stdio -serial file:ser2.out`) so `/dev/ser2` has a port behind it
+  and you can read what was written from the host.
 
 Try the integrity properties by hand: sign `patch-v1.rules` and `patch-v2.rules`,
 start with v2, and watch `splintctl reload patch-v1.rules` be refused as a

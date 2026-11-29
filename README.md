@@ -95,11 +95,12 @@ hardware numbers.
 
 ## Status
 
-QNX Global Hackathon 2026 entry, Automotive & Mobility. Under active
-development. The portable core (rule language, decision engine, learn
-mode, event log) builds and is unit-tested on Linux; the QNX daemon and
-tools are written against the QNX SDP 8.0 documentation and are validated
-on a QEMU target as the SDK is installed.
+QNX Global Hackathon 2026 entry, Automotive & Mobility. The portable core
+(rule language, decision engine, learn mode, event log) builds and is
+unit-tested on Linux. The QNX daemon and tools are cross-compiled with `qcc`
+and validated on a QNX 8.0 target under QEMU/KVM, against two resource
+managers: the demo `vendor_can` driver and the stock `devc-ser8250` serial
+driver from the boot image (`docs/qemu-validation.md`).
 
 ## Layout
 
@@ -160,6 +161,8 @@ hardware. The steps:
                                     # then the S2 bypass and control-channel checks
         ./run_shadow.sh             # same-path interposition (_RESMGR_FLAG_BEFORE)
         LOAD=1 ./run_bench.sh       # per-message min/p50/p99/max, under a flood
+        ./run_stockdrv.sh           # the stock devc-ser8250 on /dev/ser2; needs a
+                                    # second UART (-serial file:ser2.out in QEMU)
 
 `docs/qemu-validation.md` is the transcript of exactly these runs on the secure
 image, including the secpol denials logged by the kernel.

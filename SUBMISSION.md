@@ -35,6 +35,12 @@ transcripts are in `docs/qemu-validation.md`; the reproduction steps are in
   when unpatched; with a one-line rule loaded live it survives the same attack
   while legitimate traffic keeps flowing. Works in relocated mode (hidden
   backend) and shadow mode (`_RESMGR_FLAG_BEFORE` on the original path).
+- **A driver we did not write.** The same daemon shadows `/dev/ser2`, served by
+  the stock `devc-ser8250` from the QNX 8.0 boot image, which keeps running
+  untouched (same pid before and after). A signed ruleset freezes the port's line
+  settings and modem-control lines: `tcsetattr` and `DCMD_CHR_SERCTL` get EPERM
+  and the speed stays put, while open, read, write and `tcgetattr` pass and the
+  written data shows up on the host side of the emulated UART.
 - **Bypass prevention.** secpol types the driver channel so only `splintd` may
   connect; a client that tries the driver path directly is refused by the kernel.
   The control channel is a separate type, reachable only by `splintctl`.
@@ -71,7 +77,7 @@ has the min/p50/p99 numbers and the caveats.
 
 The repository records real defects found during on-target validation, their
 fixes, and regression tests, rather than a demo tuned to pass. The portable core
-has five C test suites plus the policy-generator tests, run under ASan/UBSan, and
+has seven C test suites plus the policy-generator tests, run under ASan/UBSan, and
 a parser fuzz target; CI runs them on every push.
 
 ## How to reproduce
@@ -80,7 +86,7 @@ a parser fuzz target; CI runs them on every push.
 walkthrough from an empty QNX SDP to the running demo. In short: generate the
 secpol policy with `tools/secpolgen`, build an image with `mkqnximage`, boot it,
 and run `demo/run_demo.sh` (and `run_shadow.sh`, `run_bench.sh`, `run_fail.sh`,
-`run_watchdog.sh`).
+`run_watchdog.sh`, and `run_stockdrv.sh` for the stock serial driver).
 
 ## Honest limits and future work
 
@@ -92,6 +98,8 @@ and run `demo/run_demo.sh` (and `run_shadow.sh`, `run_bench.sh`, `run_fail.sh`,
   ARM64 board are the next step for a hard real-time claim.
 - Inspection is per message; stateful multi-message protocols and shared-memory
   interactions are not yet covered.
+- Two resource managers are protected on target, the demo driver and the stock
+  serial driver. Block devices and the network stack have not been tried.
 
 These are stated so the scope is clear. The security properties that are claimed
 are the ones demonstrated on target.
