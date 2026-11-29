@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Attack-surface reduction in front of a STOCK QNX driver.
+#
+# /dev/ser2 is served by devc-ser8250 from the QNX 8.0 boot image, started by
+# the image's own startup script. We did not write it and do not modify or
+# restart it. This ruleset freezes the port's line settings and modem-control
+# lines while leaving the data path (open, read, write, tcgetattr) alone.
+#
+# Codes are class<<8 | command, taken from <sys/dcmd_chr.h> in SDP 8.0:
+#   _CMD_IOCTL_TTY = 't' (0x74)
+#   DCMD_CHR_TCSETATTR  cmd 20 -> 0x7414   tcsetattr(TCSANOW)
+#   DCMD_CHR_TCSETATTRD cmd 21 -> 0x7415   tcsetattr(TCSADRAIN)
+#   DCMD_CHR_TCSETATTRF cmd 22 -> 0x7416   tcsetattr(TCSAFLUSH)
+#   _DCMD_CHR = 0x03, DCMD_CHR_SERCTL cmd 20 -> 0x0314   DTR/RTS/break
+#
+# All three tcsetattr variants are covered so the lock cannot be sidestepped
+# by picking a different optional action.
+
+patch SER2-LOCK-TCSANOW {
+  path   /dev/ser2
+  match  devctl 0x7414
+  action block, log
+}
+
+patch SER2-LOCK-TCSADRAIN {
+  path   /dev/ser2
+  match  devctl 0x7415
+  action block, log
+}
+
+patch SER2-LOCK-TCSAFLUSH {
+  path   /dev/ser2
+  match  devctl 0x7416
+  action block, log
+}
+
+patch SER2-LOCK-MODEM {
+  path   /dev/ser2
+  match  devctl 0x0314
+  action block, log
+}

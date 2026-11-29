@@ -1,0 +1,91 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+#
+# QSplintNX in front of a STOCK QNX driver, run ON a QNX 8.0 target.
+#
+# The protected driver is devc-ser8250 from the QNX 8.0 boot image. The image's
+# own startup script starts it and it serves /dev/ser1 (console) and /dev/ser2.
+# This script never starts, stops, relocates or reconfigures that driver.
+# splintd shadows /dev/ser2 only (_RESMGR_FLAG_BEFORE on the same path), loads
+# a signed ruleset that freezes the port's line settings and modem-control
+# lines, and the data path keeps working. The console on /dev/ser1 is the
+# terminal this script runs on, so it doubles as a check that nothing outside
+# the shadowed path is affected.
+#
+# Under QEMU, start the VM with a second UART (tools: bootp2.sh adds
+# "-serial file:ser2.out"); the marker lines written by sertest then show up in
+# that host file, which is the outside evidence that data reached the UART.
+#
+# Environment:
+#   BIN   directory with the binaries and rules (default: the script's dir)
+#
+PUBLIC=/dev/ser2
+CTL=/dev/splint/ctl
+RULES=stock-ser2.rules
+
+BIN=${BIN:-$(dirname "$0")}
+cd "$BIN" || exit 1
+
+RC=0
+fail() { echo "  !! $*"; RC=1; }
+
+cleanup() {
+    [ -n "$SPLINTD_PID" ] && kill "$SPLINTD_PID" 2>/dev/null
+}
+trap cleanup EXIT INT TERM
+
+banner() { echo; echo "=== $* ==="; }
+
+drv_pid() {   # pid of the stock serial driver, digits only
+    pidin -p devc-ser8250 -F "%a" 2>/dev/null | grep -E '^ *[0-9]+ *$' | tr -d ' ' | head -1
+}
+
+banner "1. the protected driver is the stock one from the boot image"
+DRV0=$(drv_pid)
+[ -n "$DRV0" ] || { echo "devc-ser8250 is not running"; exit 1; }
+pidin -p devc-ser8250 arg
+ls -l /proc/boot/devc-ser8250
+ls -l /dev/ser1 /dev/ser2
+echo "driver pid: $DRV0 (started by the image, not by this script)"
+
+banner "2. baseline, no splintd: the driver accepts line changes"
+./sertest -a -p "$PUBLIC" || fail "baseline sertest"
+
+banner "3. splintd shadows $PUBLIC with a signed ruleset"
+./splintd -s "$PUBLIC" -r "$RULES" -c "$CTL" >/tmp/splintd_ser.log 2>&1 &
+SPLINTD_PID=$!
+sleep 1
+cat /tmp/splintd_ser.log
+kill -0 "$SPLINTD_PID" 2>/dev/null || { fail "splintd did not start"; exit 1; }
+
+banner "4. through splintd: data passes, line changes are refused"
+./sertest -e -p "$PUBLIC" || fail "patched sertest"
+
+banner "5. the stock stty utility gets the same answer"
+stty < "$PUBLIC" >/tmp/stty_ser.out 2>&1 && echo "stty (read): ok" || fail "stty read"
+head -3 /tmp/stty_ser.out
+if stty baud=9600 < "$PUBLIC" 2>/tmp/stty_ser.err; then
+    fail "stty baud=9600 was not refused"
+else
+    echo "stty baud=9600: refused ($(cat /tmp/stty_ser.err))"
+fi
+
+banner "6. what splintd recorded"
+./splintctl -c "$CTL" stats
+./splintctl -c "$CTL" events -n 8
+
+banner "7. the driver was never restarted"
+DRV1=$(drv_pid)
+echo "driver pid before: $DRV0  now: $DRV1"
+[ "$DRV0" = "$DRV1" ] || fail "driver pid changed"
+
+banner "8. remove the shadow: behaviour returns to baseline"
+kill "$SPLINTD_PID"; wait "$SPLINTD_PID" 2>/dev/null; SPLINTD_PID=
+sleep 1
+./sertest -a -p "$PUBLIC" || fail "post-removal sertest"
+DRV2=$(drv_pid)
+[ "$DRV0" = "$DRV2" ] || fail "driver pid changed after removal"
+
+banner "done"
+echo "STOCKDRV_RC=$RC"
+exit $RC

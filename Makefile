@@ -31,7 +31,7 @@ SIG_VENDOR_SRC := third_party/ed25519-ref/ed25519.c third_party/ed25519-ref/fe25
 SIG_VENDOR_OBJ := $(SIG_VENDOR_SRC:%.c=$(BUILD)/%.o)
 SIG_WRAP_OBJ   := $(BUILD)/core/splint_sig.o
 
-TESTS    := test_lexer test_rules test_engine test_learn test_log test_sig
+TESTS    := test_lexer test_rules test_engine test_learn test_log test_sig test_demo_rules
 TEST_BIN := $(TESTS:%=$(BUILD)/tests/%)
 
 .PHONY: all host test sanitize fuzz bench qnx clean splint-sign
@@ -113,6 +113,7 @@ qnx:
 	$(QCC) $(QFLAGS) -Idemo/include demo/clients/can_client.c -o $(QBUILD)/can_client
 	$(QCC) $(QFLAGS) -Idemo/include demo/clients/exploit.c -o $(QBUILD)/exploit
 	$(QCC) $(QFLAGS) -Idemo/include demo/clients/fwdtest.c -o $(QBUILD)/fwdtest
+	$(QCC) $(QFLAGS) demo/clients/sertest.c -o $(QBUILD)/sertest
 	$(QCC) $(QFLAGS) -Idemo/include bench/bench_ipc.c -o $(QBUILD)/bench_ipc
 	@echo "QNX binaries in $(QBUILD)"
 

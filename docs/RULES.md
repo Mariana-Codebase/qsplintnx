@@ -148,9 +148,12 @@ tracks the highest version it has activated and refuses to activate a ruleset
 that does not advance it; once any versioned ruleset is active, an unversioned
 one (`version 0`, the default) is also refused. A valid signature proves a
 ruleset is authentic, not that it is current, so the version is what stops an
-authentic but superseded ruleset from being replayed. The counter is in-memory
-per daemon lifetime; persisting it across restarts needs rollback-resistant
-storage and is noted as future work.
+authentic but superseded ruleset from being replayed. Without options the
+counter lives in memory for the daemon's lifetime. With `--version-store
+<path>` splintd persists it to a file (written atomically) and reloads it at
+startup, so a restart does not reset the floor. That file is ordinary
+storage: an attacker who can rewrite it can lower the floor, and closing that
+needs a hardware monotonic counter (see docs/INTEGRITY.md).
 
 ## Evaluation order (engine)
 

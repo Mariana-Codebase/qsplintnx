@@ -96,7 +96,7 @@ if [ "$DO_MAKE" -eq 1 ]; then
     log "make qnx"
     make -C "$REPO" qnx QARCH="$QARCH"
 fi
-for b in splintd splintctl vendor_can can_client exploit bench_ipc; do
+for b in splintd splintctl vendor_can can_client exploit bench_ipc sertest; do
     [ -x "$BIN/$b" ] || die "missing $BIN/$b (did make qnx succeed?)"
 done
 
@@ -106,7 +106,7 @@ STAGE="$VM/local/qsplintnx"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/bin" "$STAGE/rules" "$STAGE/secpol"
 cp "$BIN"/splintd "$BIN"/splintctl "$BIN"/vendor_can "$BIN"/can_client \
-   "$BIN"/exploit "$BIN"/bench_ipc "$STAGE/bin/"
+   "$BIN"/exploit "$BIN"/bench_ipc "$BIN"/sertest "$STAGE/bin/"
 if compgen -G "$REPO/demo/rules/*" >/dev/null; then
     cp "$REPO"/demo/rules/* "$STAGE/rules/"
 else
