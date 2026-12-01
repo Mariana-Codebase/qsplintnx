@@ -1,0 +1,38 @@
+[
+ {
+  "name": "boot",
+  "t": 0.0
+ },
+ {
+  "name": "setup",
+  "t": 22.642
+ },
+ {
+  "name": "demo_start",
+  "t": 45.138
+ },
+ {
+  "name": "demo_end",
+  "t": 85.612
+ },
+ {
+  "name": "stock_start",
+  "t": 88.612
+ },
+ {
+  "name": "stock_end",
+  "t": 120.747
+ },
+ {
+  "name": "integrity_start",
+  "t": 123.678
+ },
+ {
+  "name": "integrity_end",
+  "t": 153.444
+ },
+ {
+  "name": "quit",
+  "t": 155.538
+ }
+]

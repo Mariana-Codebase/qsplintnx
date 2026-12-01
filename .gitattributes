@@ -6,6 +6,7 @@
 *.secpol    text eol=lf
 *.sh        text eol=lf
 *.json      text eol=lf
+*.cast      text eol=lf
 
 # Raw key and signature bytes: never convert, never diff as text.
 *.sig       binary

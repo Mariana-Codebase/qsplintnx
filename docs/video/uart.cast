@@ -1,0 +1,11 @@
+{"version": 2, "width": 110, "height": 30, "timestamp": 1796157506, "title": "QSplintNX demo, host side of the second UART (ser2.out)", "env": {"TERM": "xterm-256color"}}
+[7.52377, "o", "\u0011"]
+[96.75221, "o", "SPLINT_SER2_DATA baseline pi"]
+[96.754533, "o", "d=1"]
+[96.755789, "o", "384470\r\r\n"]
+[103.907801, "o", "SPLINT_SER2_DATA patched pid"]
+[103.911119, "o", "=1"]
+[103.912207, "o", "445913\r\r\n"]
+[117.247463, "o", "SPLINT_SER2_DATA baseline pi"]
+[117.250554, "o", "d=1"]
+[117.251447, "o", "634326\r\r\n"]
