@@ -1,14 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# QSplintNX
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-dark.png">
+    <img alt="QSplintNX" src="docs/img/logo-light.png" width="440">
+  </picture>
+</p>
 
-[![ci](https://github.com/Mariana-Codebase/qsplintnx/actions/workflows/ci.yml/badge.svg)](https://github.com/Mariana-Codebase/qsplintnx/actions/workflows/ci.yml)
-![QNX 8.0](https://img.shields.io/badge/QNX-8.0-blue)
-![C11](https://img.shields.io/badge/C-C11-555)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+<p align="center">
+  <a href="https://github.com/Mariana-Codebase/qsplintnx/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/Mariana-Codebase/qsplintnx/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="QNX 8.0" src="https://img.shields.io/badge/QNX-8.0-blue">
+  <img alt="C11" src="https://img.shields.io/badge/C-C11-555">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-green"></a>
+</p>
 
-QSplintNX virtually patches a running QNX 8 driver without changing its code or
-restarting it. It blocks known exploit messages, and QNX microkernel policy
-prevents clients from bypassing the filter.
+<p align="center">
+  QSplintNX virtually patches a running QNX 8 driver without changing its code or
+  restarting it.<br>It blocks known exploit messages, and QNX microkernel policy
+  prevents clients from bypassing the filter.
+</p>
 
 When a driver on a QNX system ships as a binary from a supplier and someone
 finds a request that crashes it, the team that owns the device usually cannot
