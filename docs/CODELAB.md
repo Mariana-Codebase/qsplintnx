@@ -21,7 +21,7 @@ vulnerability without changing or restarting the driver.
 The decision engine, rule parser, learn mode and signature verification are
 plain C with no QNX dependency, so you can build and test them on your host:
 
-    make test        # five C suites + policy-generator tests
+    make test        # seven C suites + policy-generator tests
     make sanitize    # the same under AddressSanitizer / UBSan
 
 You should see `ALL TESTS PASSED`. This is the part of the system that decides,
