@@ -7,9 +7,10 @@ of a stock QNX driver, write a patch of your own, and try to get past the
 integrity checks.
 
 It takes about 45 minutes, most of it waiting on the first build. Every command
-below was run end to end from a fresh clone on 1 December 2026, on Windows 11
-with WSL2 (Ubuntu 24.04), QNX SDP 8.0 and QEMU 8.2.2 with KVM. The outputs
-quoted here are from that run.
+below was run end to end from a fresh clone of commit `1720442` on 1 December
+2026, on Windows 11 with WSL2 (Ubuntu 24.04), QNX SDP 8.0 and QEMU 8.2.2 with
+KVM. The outputs quoted here are from those runs; pids, timestamps and
+latencies will differ on your machine.
 
 What you will learn along the way:
 
@@ -260,8 +261,8 @@ for:
     (exploit exit: 0)
 
     === 7. what splintd saw ===
-    #1 30307948651 pid=958486 client=exploit op=devctl dcmd=0x80400505 len=200
-       declared=200 BLOCK reason=patch rule=CVE-DEMO-0042 line=4 lat=1368ns
+    #1 23114424080 pid=942102 client=exploit op=devctl dcmd=0x80400505 len=200
+       declared=200 BLOCK reason=patch rule=CVE-DEMO-0042 line=3 lat=980ns
        path=/dev/vendor_can
 
     === 8. secpol closes the bypass: the driver channel is unreachable directly ===
@@ -273,10 +274,10 @@ for:
     splintctl: cannot open /dev/splint/ctl: Operation not permitted
 
 The key moment is step 6: the attack that crashed the driver in step 4 is
-refused, and nothing in the driver changed. `lat=1368ns` is how long the
+refused, and nothing in the driver changed. `lat=980ns` is how long the
 decision took. While the script runs you will also see lines like
 
-    secpolgenerate: exploit (pid:1019926 type:exploit_t) failed to use ability channel_connect:vendor_can_t as root
+    secpolgenerate: exploit (pid:1003542 type:exploit_t) failed to use ability channel_connect:vendor_can_t as root
 
 on the console. That is the kernel refusing the bypass attempts in steps 8 and
 9, which is what you want. Run `echo $?` after the script: it should be `0`.
