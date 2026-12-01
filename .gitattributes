@@ -1,0 +1,17 @@
+# Signatures cover the exact bytes of a ruleset, so rulesets must reach every
+# checkout with LF line endings, including clones on Windows with
+# core.autocrlf=true. A CRLF copy of a .rules file fails signature
+# verification on the target.
+*.rules     text eol=lf
+*.secpol    text eol=lf
+*.sh        text eol=lf
+*.json      text eol=lf
+
+# Raw key and signature bytes: never convert, never diff as text.
+*.sig       binary
+*.key       binary
+*.pub       binary
+*.data      binary
+
+# The parser test corpus holds deliberate CRLF and odd bytes: keep it verbatim.
+tests/corpus/**  -text
