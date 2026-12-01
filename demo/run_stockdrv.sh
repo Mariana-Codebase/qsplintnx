@@ -17,6 +17,8 @@
 # that host file, which is the outside evidence that data reached the UART.
 #
 # Environment:
+#   PACE    seconds to pause before each step (default: none)
+#   CLEAR   if 1, clear the screen before each step (for screen recordings)
 #   BIN   directory with the binaries and rules (default: the script's dir)
 #
 PUBLIC=/dev/ser2
@@ -34,7 +36,11 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-banner() { echo; echo "=== $* ==="; }
+banner() {   # PACE/CLEAR only change presentation, for recording the demo
+    [ -n "$PACE" ] && sleep "$PACE"
+    [ "$CLEAR" = 1 ] && printf '\033[H\033[2J'
+    echo; echo "=== $* ==="
+}
 
 drv_pid() {   # pid of the stock serial driver, digits only
     pidin -p devc-ser8250 -F "%a" 2>/dev/null | grep -E '^ *[0-9]+ *$' | tr -d ' ' | head -1

@@ -8,6 +8,8 @@
 #
 # Environment:
 #   BIN     directory holding the binaries and rules (default: the script's dir)
+#   PACE    seconds to pause before each step (default: none)
+#   CLEAR   if 1, clear the screen before each step (for screen recordings)
 #   SECPOL  if 1, start each process with its secpol type via `on -T` and run
 #           the bypass check at the end (needs an image built with secpol and
 #           the policy from demo/secpol/qsplint.secpol loaded).
@@ -31,7 +33,11 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-banner() { echo; echo "=== $* ==="; }
+banner() {   # PACE/CLEAR only change presentation, for recording the demo
+    [ -n "$PACE" ] && sleep "$PACE"
+    [ "$CLEAR" = 1 ] && printf '\033[H\033[2J'
+    echo; echo "=== $* ==="
+}
 
 start_driver() {
     run_as vendor_can_t ./vendor_can -p "$BACKEND" >/tmp/vendor_can.log 2>&1 &
