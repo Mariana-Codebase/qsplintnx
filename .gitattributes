@@ -7,12 +7,15 @@
 *.sh        text eol=lf
 *.json      text eol=lf
 *.cast      text eol=lf
+*.srt       text eol=lf
 
 # Raw key and signature bytes: never convert, never diff as text.
 *.sig       binary
 *.key       binary
 *.pub       binary
 *.data      binary
+*.mp4       binary
+*.jpg       binary
 
 # The parser test corpus holds deliberate CRLF and odd bytes: keep it verbatim.
 tests/corpus/**  -text

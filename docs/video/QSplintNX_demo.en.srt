@@ -1,0 +1,107 @@
+1
+00:00:00,600 --> 00:00:06,800
+Cars and medical devices run drivers that often come from a supplier as binaries.
+
+2
+00:00:07,000 --> 00:00:13,400
+When someone finds a request that crashes one, the team that owns the device can't rebuild it.
+
+3
+00:00:13,600 --> 00:00:18,500
+They wait for a fixed binary, and the device stays exposed until then.
+
+4
+00:00:19,600 --> 00:00:24,800
+On QNX, clients reach a driver by sending messages to its name.
+
+5
+00:00:25,000 --> 00:00:30,500
+A daemon, splintd, takes that name and reads every message first.
+
+6
+00:00:30,700 --> 00:00:36,600
+A signed rule describes the bad request, and splintd refuses only that.
+
+7
+00:00:36,800 --> 00:00:43,000
+A QNX security policy makes the kernel reject any client that tries to go around splintd.
+
+8
+00:00:43,500 --> 00:00:56,656
+This is QNX 8.0 under QEMU. The script starts the vendor's CAN driver on a hidden path and puts splintd in front of it.
+
+9
+00:00:56,856 --> 00:01:01,856
+A normal client sends a hundred messages through splintd, without errors.
+
+10
+00:01:02,006 --> 00:01:07,506
+Now the exploit: one oversized SET_FILTER, and the unpatched driver crashes.
+
+11
+00:01:07,606 --> 00:01:11,606
+We restart the driver and load the one-line patch.
+
+12
+00:01:11,676 --> 00:01:19,906
+Now this is the same exploit. This time splintd refuses it with EPERM, and normal traffic keeps flowing.
+
+13
+00:01:19,956 --> 00:01:26,406
+The event log shows the block, the rule that matched, and a decision in about a microsecond.
+
+14
+00:01:26,456 --> 00:01:32,456
+A client that skips splintd and goes straight to the driver is refused by the kernel.
+
+15
+00:01:33,267 --> 00:01:42,267
+To show this doesn't depend on a driver I wrote, here is devc-ser8250, the stock serial driver in the QNX boot image.
+
+16
+00:01:42,367 --> 00:01:46,067
+Without splintd, the driver accepts a speed change.
+
+17
+00:01:46,167 --> 00:01:50,167
+Now a signed rule in splintd freezes the port settings.
+
+18
+00:01:50,267 --> 00:01:56,457
+The speed change is refused, and the data still reaches the other end of the line.
+
+19
+00:01:56,585 --> 00:02:02,035
+The driver was never restarted, and it kept the same process ID.
+
+20
+00:02:02,776 --> 00:02:09,633
+splintd only loads rules signed with Ed25519. Here it starts with version 2.
+
+21
+00:02:09,704 --> 00:02:16,104
+A rule changed by one line fails the signature check. An unsigned rule is refused too.
+
+22
+00:02:16,176 --> 00:02:23,147
+An older rule with a valid signature is refused as a rollback, and the active rule stays in place.
+
+23
+00:02:23,219 --> 00:02:28,219
+A newer signed version is accepted, and the version floor survives restarts.
+
+24
+00:02:29,300 --> 00:02:36,100
+On QEMU, a decision takes about a microsecond, and the median request is about 37 microseconds more.
+
+25
+00:02:36,300 --> 00:02:41,300
+Most of that is the extra message hop. Real hardware timing comes next.
+
+26
+00:02:41,300 --> 00:02:46,400
+Every result here can be reproduced from the repository on GitHub.
+
+27
+00:02:47,700 --> 00:02:54,100
+QSplintNX. The code, the codelab and these recordings are on GitHub.
