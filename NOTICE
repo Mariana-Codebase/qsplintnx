@@ -18,3 +18,8 @@ third_party/ed25519-ref/
   Ed25519 signature verification, SUPERCOP "ref" implementation as vendored in
   the python-ed25519 package by Brian Warner. Public domain. Used unmodified
   for ruleset signature verification; see third_party/ed25519-ref/README.md.
+
+site/vendor/asciinema-player/
+  asciinema-player 3.19.0 by Marcin Kulik and contributors, the terminal
+  session player used on the interactive demo page. Apache License 2.0; the
+  license text is in site/vendor/asciinema-player/LICENSE. Used unmodified.

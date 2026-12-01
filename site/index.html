@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QSplintNX: interactive demo</title>
+<meta name="description" content="Replay the QSplintNX session recorded on QNX 8.0, and run the real QSplintNX rule engine, compiled to WebAssembly, in your browser.">
+<link rel="icon" href="logo-dark.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Mono:wght@400;500&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/asciinema-player/asciinema-player.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a href="https://github.com/Mariana-Codebase/qsplintnx" aria-label="QSplintNX on GitHub"><img src="logo-dark.png" alt="QSplintNX"></a>
+    <nav>
+      <a href="#recording">Recording</a>
+      <a href="#playground">Playground</a>
+      <a href="#what-runs">What runs here</a>
+      <a href="https://github.com/Mariana-Codebase/qsplintnx/blob/main/docs/CODELAB.md">Codelab</a>
+      <a href="https://github.com/Mariana-Codebase/qsplintnx">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <p class="eyebrow">Interactive demo · QNX 8.0</p>
+    <h1>Patch a QNX driver's attack surface <span>without touching the driver</span></h1>
+    <p>QSplintNX puts a daemon, <code>splintd</code>, in front of a QNX resource manager. It reads every message the driver would receive, refuses the ones a signed rule describes, and lets everything else through. The driver is not modified or restarted.</p>
+    <p>Below you can replay the session recorded on a QNX 8.0 target, and then send messages to the same rule engine yourself, compiled from the project's C sources to WebAssembly.</p>
+  </div>
+
+  <section id="recording">
+    <div class="sec-head"><span class="num">01</span><h2>Recorded on QNX 8.0</h2></div>
+    <p class="sec-lead">This is the serial console of a QNX 8.0 x86_64 guest under QEMU/KVM, captured byte by byte from the image the codelab builds. Nothing on screen is edited. Pick a moment in the list to jump to it.</p>
+    <div class="rec">
+      <div class="card player">
+        <div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>root@qnx · QNX 8.0.0 x86_64 · QEMU/KVM · recorded 1 Dec 2026</span></div>
+        <div id="player" role="region" aria-label="Terminal recording"></div>
+      </div>
+      <div class="card chapters" id="chapters">
+        <h3>Jump to</h3>
+      </div>
+    </div>
+    <p class="note">Source: <a href="https://github.com/Mariana-Codebase/qsplintnx/tree/main/docs/video"><code>docs/video/console.cast</code></a>. The same session, narrated and edited for time, is the <a href="https://github.com/Mariana-Codebase/qsplintnx/blob/main/docs/video/QSplintNX_demo.mp4">demo video</a>.</p>
+  </section>
+
+  <section id="playground">
+    <div class="sec-head"><span class="num">02</span><h2>Try the rule engine</h2></div>
+    <p class="sec-lead">Load a ruleset the way <code>splintctl reload</code> does: the Ed25519 signature is checked against the key built into <code>splintd</code>, the text is parsed, and the version must move forward. Then send messages and see what <code>splintd</code> would decide. Edit a signed rule and the reload is refused, as on the target.</p>
+
+    <div class="pg">
+      <div class="card">
+        <div class="panel-h">
+          <h3>Ruleset</h3>
+          <div class="row">
+            <label class="sr" for="rsPreset">Ruleset</label>
+            <select id="rsPreset"></select>
+          </div>
+        </div>
+        <div class="panel-b">
+          <div class="editor">
+            <div class="gutter" id="gutter" aria-hidden="true">1</div>
+            <div class="code">
+              <pre id="hl" aria-hidden="true"></pre>
+              <label class="sr" for="rules">Rule text</label>
+              <textarea id="rules" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+            </div>
+          </div>
+          <div class="status">
+            <div class="st" id="stParse"><span class="dot"></span><div></div></div>
+            <div class="st" id="stSig"><span class="dot"></span><div></div></div>
+          </div>
+          <div class="row" style="margin-top:12px; justify-content: space-between;">
+            <div class="row">
+              <button class="btn primary" id="reload">splintctl reload</button>
+              <button class="btn ghost" id="revert" title="Restore the original text of this ruleset">Revert</button>
+            </div>
+            <label class="toggle" title="splintd --no-verify skips the signature check. Only for development."><input type="checkbox" id="noVerify"> <span>--no-verify</span></label>
+          </div>
+          <div class="active-rs" id="activeRs" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="panel-h"><h3>Message</h3></div>
+        <div class="panel-b">
+          <div class="presets" id="msgPresets"></div>
+          <div class="grid2">
+            <label class="f">operation
+              <select id="mOp"><option>open</option><option>read</option><option>write</option><option selected>devctl</option><option>lseek</option><option>close</option></select>
+            </label>
+            <label class="f">path <input type="text" id="mPath" value="/dev/vendor_can"></label>
+            <label class="f">devctl code (dcmd) <input type="text" id="mDcmd" value="0x80400505"></label>
+            <label class="f">client process <input type="text" id="mClient" value="exploit"></label>
+            <label class="f">declared size (header) <input type="number" id="mDecl" min="0" max="65535" value="64"></label>
+            <label class="f">bytes actually sent <input type="number" id="mLen" min="0" max="65535" value="200"></label>
+            <label class="f wide">payload, hex (optional, first 256 bytes are visible to rules) <input type="text" id="mData" placeholder="e.g. 7f 00 e9 03"></label>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn primary" id="send">Send through splintd</button>
+            <button class="btn ghost" id="clearLog">Clear log</button>
+          </div>
+
+          <div class="flow" aria-hidden="true">
+            <svg viewBox="0 0 560 92">
+              <path class="wire" d="M120 46 H 220"/><path class="wire" d="M340 46 H 440"/>
+              <circle class="pkt" id="pkt" r="7" cx="120" cy="46"/>
+              <g class="node"><rect x="8" y="18" width="112" height="56" rx="10"/><text x="64" y="44" text-anchor="middle" id="fClient">exploit</text><text class="sub" x="64" y="61" text-anchor="middle">client</text></g>
+              <g class="node sp"><rect x="220" y="12" width="120" height="68" rx="11"/><text x="280" y="42" text-anchor="middle">splintd</text><text class="sub" x="280" y="60" text-anchor="middle">decides</text></g>
+              <g class="node"><rect x="440" y="18" width="112" height="56" rx="10"/><text x="496" y="44" text-anchor="middle" id="fDrv">vendor_can</text><text class="sub" x="496" y="61" text-anchor="middle">driver</text></g>
+              <text id="pktLabel" x="160" y="30" text-anchor="middle" style="font-size:11px;opacity:0"></text>
+            </svg>
+          </div>
+
+          <div class="verdict idle" id="verdict" aria-live="polite"><div>Pick a message above, or edit the fields, and send it.</div></div>
+
+          <div class="log" id="log" aria-label="splintd event log"><div class="m"># decisions; [event logged] marks the ones splintd writes to its event log</div></div>
+          <div class="counters" id="counters"></div>
+
+          <div class="bench">
+            <div class="row"><button class="btn" id="benchBtn">Time 1,000,000 decisions</button><output id="benchOut">of the current message, in this browser</output></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="what-runs">
+    <div class="sec-head"><span class="num">03</span><h2>What runs on this page</h2></div>
+    <p class="sec-lead">The playground is not a mock-up. It runs the project's own C code, but only the part that does not need QNX.</p>
+    <div class="facts">
+      <div class="card"><h4>Real: the core</h4><p>The rule lexer and parser, the decision engine and the Ed25519 verification are the files in <code>src/core</code> and <code>third_party/ed25519-ref</code>, compiled to a 52&nbsp;KB WebAssembly module by <code>wasm/build.sh</code>. <code>wasm/check.sh</code> runs the same cases through a native build and the WebAssembly build and requires identical results.</p></div>
+      <div class="card"><h4>Mirrored: the reload</h4><p>The reload button follows the order in <code>splintd_load_rules()</code>: signature, then parse, then the version floor (a versioned ruleset must be newer than the active one, and an unversioned one is refused once a version is active). That ordering is written in JavaScript here, from <code>src/qnx/splintd_main.c</code>.</p></div>
+      <div class="card"><h4>Only on QNX</h4><p>Interposing on a path, forwarding to the driver, client identity from the kernel and the secpol rules that stop a bypass all need the QNX 8.0 kernel. For those, the recording above and <a href="https://github.com/Mariana-Codebase/qsplintnx/blob/main/docs/qemu-validation.md"><code>docs/qemu-validation.md</code></a> are the evidence.</p></div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>QSplintNX · Mariana Sinisterra · Apache-2.0 · QNX Global Hackathon 2026</span>
+    <span>Terminal replay by <a href="https://github.com/asciinema/asciinema-player">asciinema-player</a> (Apache-2.0)</span>
+  </div>
+</footer>
+
+<script src="vendor/asciinema-player/asciinema-player.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

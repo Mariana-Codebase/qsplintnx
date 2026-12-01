@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Interactive demo page (site/) on GitHub Pages. Rebuilds the core as
+# WebAssembly, requires it to decide exactly like the native build
+# (wasm/check.sh), then publishes the page with the signed demo rulesets and
+# the recorded QNX console session.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "wasm/**", "src/core/**", "include/**", "third_party/**", "demo/rules/**", "docs/video/console.cast", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld
+          clang --version | head -n1
+      - name: Build the core for WebAssembly
+        run: wasm/build.sh
+      - name: Native vs WebAssembly decisions
+        run: wasm/check.sh
+      - name: Page inputs
+        run: site/prepare.sh
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

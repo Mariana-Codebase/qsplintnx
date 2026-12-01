@@ -15,6 +15,7 @@
 *.pub       binary
 *.data      binary
 *.mp4       binary
+*.wasm      binary
 *.jpg       binary
 
 # The parser test corpus holds deliberate CRLF and odd bytes: keep it verbatim.

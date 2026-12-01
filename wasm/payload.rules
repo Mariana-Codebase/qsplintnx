@@ -1,0 +1,16 @@
+# Payload-field rules for wasm/check.sh (not signed, not used on target).
+patch FIELDS-1 {
+  path   /dev/vendor_can
+  match  devctl 0x0502
+  when   byte[0] == 0x7f
+  when   u16[2] > 1000
+  action block, log
+}
+patch FIELDS-2 {
+  path   /dev/vendor_can
+  match  write
+  when   u32[4] == 0xdeadbeef
+  when   declared != len
+  action block
+  errno  EIO
+}

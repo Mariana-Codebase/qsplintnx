@@ -1,0 +1,37 @@
+# Differential cases for wasm/check.sh: the native core and the WebAssembly
+# build must reach the same verdict on every line.
+# ruleset op dcmd declared len hexdata path client uid gid now_ms
+cve-demo-0042 devctl 0x0505 64 200 - /dev/vendor_can exploit 0 0 1
+cve-demo-0042 devctl 0x80400505 64 200 - /dev/vendor_can exploit 0 0 1
+cve-demo-0042 devctl 0x0505 64 64 - /dev/vendor_can can_client 0 0 1
+cve-demo-0042 devctl 0x0505 64 65 - /dev/vendor_can can_client 0 0 1
+cve-demo-0042 devctl 0x0502 16 16 - /dev/vendor_can can_client 0 0 1
+cve-demo-0042 devctl 0x0505 64 200 - /dev/ser2 exploit 0 0 1
+cve-demo-0042 write 0 200 200 - /dev/vendor_can exploit 0 0 1
+stock-ser2 devctl 0x7414 60 60 - /dev/ser2 sertest 0 0 1
+stock-ser2 devctl 0x7415 60 60 - /dev/ser2 sertest 0 0 1
+stock-ser2 devctl 0x7416 60 60 - /dev/ser2 sertest 0 0 1
+stock-ser2 devctl 0x0314 4 4 - /dev/ser2 sertest 0 0 1
+stock-ser2 devctl 0x7413 60 60 - /dev/ser2 sertest 0 0 1
+stock-ser2 devctl 0x7414 60 60 - /dev/ser1 sertest 0 0 1
+stock-ser2 write 0 32 32 - /dev/ser2 sertest 0 0 1
+learned-example open 0 0 0 - /dev/vendor_can can_client 0 0 1
+learned-example devctl 0x0501 16 16 - /dev/vendor_can can_client 0 0 1
+learned-example devctl 0x0502 16 16 - /dev/vendor_can can_client 0 0 2
+learned-example devctl 0x0502 16 24 - /dev/vendor_can can_client 0 0 3
+learned-example devctl 0x0505 64 32 - /dev/vendor_can can_client 0 0 4
+learned-example devctl 0x0505 64 32 - /dev/vendor_can other_app 0 0 5
+learned-example devctl 0x0505 64 200 - /dev/vendor_can can_client 0 0 6
+learned-example devctl 0x0506 64 64 - /dev/vendor_can can_client 0 0 7
+learned-example write 0 8 8 - /dev/vendor_can can_client 0 0 8
+learned-example read 0 512 512 - /dev/vendor_can can_client 0 0 9
+learned-example read 0 513 513 - /dev/vendor_can can_client 0 0 10
+patch-v2 devctl 0x0505 64 65 - /dev/vendor_can x 0 0 1
+empty devctl 0x0505 64 200 - /dev/vendor_can exploit 0 0 1
+payload devctl 0x0502 16 16 7f00e9030000000000000000 /dev/vendor_can a 0 0 1
+payload devctl 0x0502 16 16 7f00e8030000000000000000 /dev/vendor_can a 0 0 1
+payload devctl 0x0502 16 16 7e00e9030000000000000000 /dev/vendor_can a 0 0 1
+payload devctl 0x0502 16 16 7f00 /dev/vendor_can a 0 0 1
+payload write 0 12 8 00000000efbeadde /dev/vendor_can a 0 0 1
+payload write 0 8 8 00000000efbeadde /dev/vendor_can a 0 0 1
+payload write 0 12 8 00000000efbeadd0 /dev/vendor_can a 0 0 1
