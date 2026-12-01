@@ -241,6 +241,18 @@ reconciling the custom type ids with the base `pma` type table, which
 `secpolgenerate` currently reports as out of range; that is the open task for a
 secure-mode image.
 
+That missing grant showed up once in practice. During a recorded run on
+1 December 2026, `splintctl reload ./cve-demo-0042.rules` failed with
+`splintctl: getcwd: Operation not permitted`, logged as `splintctl ...
+type:splintctl_t ... channel_connect:devb_t`: to turn the relative path into an
+absolute one, `splintctl` calls `getcwd()`, which needs to reach the filesystem
+that the policy does not let `splintctl_t` connect to. The patch was not loaded,
+so the next step's exploit crashed the driver again. The same script passed in
+eight other runs on that image, so the failure is intermittent, and its cause
+is the gap described above. The demo scripts now resolve `BIN` to an absolute
+path, so `splintctl` never needs `getcwd()`; granting the filesystem connect is
+still part of the secure-mode work.
+
 ## Concurrency: the learn-table reload race is gone
 
 An earlier version freed the learn table on a mode switch while a worker thread

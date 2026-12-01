@@ -16,7 +16,7 @@
 PUBLIC=/dev/vendor_can
 BACKEND=/dev/.splint/vendor_can
 CTL=/dev/splint/ctl
-BIN=${BIN:-$(dirname "$0")}
+BIN=${BIN:-$(cd "$(dirname "$0")" && pwd)}   # absolute: see docs/qemu-validation.md
 cd "$BIN" || exit 1
 
 run_as() { _t=$1; shift; if [ "$SECPOL" = 1 ]; then on -T "$_t" "$@"; else "$@"; fi; }

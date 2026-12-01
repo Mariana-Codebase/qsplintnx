@@ -23,7 +23,7 @@ CTL=/dev/splint/ctl
 N=${N:-200000}
 PRIO=${PRIO:-20}
 
-BIN=${BIN:-$(dirname "$0")}
+BIN=${BIN:-$(cd "$(dirname "$0")" && pwd)}   # absolute: see docs/qemu-validation.md
 cd "$BIN" || exit 1
 
 run_as() {

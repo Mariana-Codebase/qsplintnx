@@ -25,7 +25,7 @@ PUBLIC=/dev/ser2
 CTL=/dev/splint/ctl
 RULES=stock-ser2.rules
 
-BIN=${BIN:-$(dirname "$0")}
+BIN=${BIN:-$(cd "$(dirname "$0")" && pwd)}   # absolute: see docs/qemu-validation.md
 cd "$BIN" || exit 1
 
 RC=0

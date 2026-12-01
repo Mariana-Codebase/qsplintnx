@@ -21,7 +21,7 @@
 #   CTL     control node (default: /dev/splint/ctl)
 #   BACKOFF seconds to wait between respawns (default: 1)
 #
-BIN=${BIN:-$(dirname "$0")}
+BIN=${BIN:-$(cd "$(dirname "$0")" && pwd)}   # absolute: see docs/qemu-validation.md
 RULES=${RULES:-$BIN/empty.rules}
 MAP=${MAP:-/dev/vendor_can=/dev/.splint/vendor_can}
 CTL=${CTL:-/dev/splint/ctl}

@@ -15,7 +15,7 @@
 #   TIMEOUT   seconds to wait for a ping reply (default: 3)
 #   MISSES    consecutive missed pings before acting (default: 2)
 #
-BIN=${BIN:-$(dirname "$0")}
+BIN=${BIN:-$(cd "$(dirname "$0")" && pwd)}   # absolute: see docs/qemu-validation.md
 CTL=${CTL:-/dev/splint/ctl}
 INTERVAL=${INTERVAL:-2}
 TIMEOUT=${TIMEOUT:-3}
