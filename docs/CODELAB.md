@@ -1,10 +1,13 @@
 # QSplintNX codelab: virtual-patch a QNX driver without touching it
 
-In this codelab you build QSplintNX from source, boot a QNX 8.0 target under
-QEMU, and watch a one-line rule stop an exploit against a running driver
-without changing or restarting the driver. Then you put the same daemon in front
-of a stock QNX driver, write a patch of your own, and try to get past the
-integrity checks.
+By the end of this codelab you will have:
+
+* watched a QNX driver crash on one malformed message;
+* loaded a one-line rule into a running system and watched the same attack get
+  refused, without changing or restarting the driver;
+* put the same protection in front of a stock QNX driver from the boot image;
+* written a rule of your own and tried, and failed, to get a tampered or
+  outdated ruleset past the daemon.
 
 It takes about 45 minutes, most of it waiting on the first build. Every command
 below was run end to end from a fresh clone of commit `1720442` on 1 December
@@ -12,12 +15,17 @@ below was run end to end from a fresh clone of commit `1720442` on 1 December
 KVM. The outputs quoted here are from those runs; pids, timestamps and
 latencies will differ on your machine.
 
-What you will learn along the way:
+## Why this matters
 
-* how a QNX resource manager answers messages, and how a second one can sit in
-  front of it on the same name;
-* how to write, sign and hot-load a rule that blocks one specific message;
-* how secpol lets the kernel refuse a client that tries to go around the filter.
+A car, a robot or a medical device runs drivers that often come from a supplier
+as binaries. When someone finds a bug that lets a crafted request crash one of
+them, the team that owns the device usually cannot rebuild it. They wait for
+the supplier to ship a fix, then validate and deploy it, and the device stays
+exposed the whole time. QSplintNX is a way to close that window: describe the
+dangerous request in a rule and stop it in front of the driver until the real
+fix arrives. QNX makes this practical because drivers are ordinary processes
+that clients reach by message passing, so every request crosses a boundary
+that can be inspected.
 
 ## What you need
 
@@ -439,6 +447,35 @@ cryptographic guarantees in this project cover the rulesets (step 15).
   the shell opens it and the program inherits the descriptor.
 * **Starting `splintd` again right after killing one fails with EPERM.** The old
   instance is still detaching its name. Wait a second and retry.
+* **Steps 8 and 9 of `run_demo.sh` do not appear.** You ran it without
+  `SECPOL=1`. The bypass checks only make sense when each process starts with
+  its secpol type, so the script skips them otherwise.
+* **`SECPOL=1 ./run_demo.sh` fails as soon as it starts the first process.**
+  `on -T` cannot find the types, which means the image was built without the
+  policy. Rebuild it with `--policy` as in step 8.
+
+## What you just did
+
+You used three QNX mechanisms, and each one carried part of the protection.
+
+Pathname interposition decided who answers a name. A resource manager can
+attach a path that another one already serves, either by moving the driver to
+a hidden path (relocated mode) or by attaching the same path with
+`_RESMGR_FLAG_BEFORE` so it resolves first (shadow mode). Clients keep opening
+the same name and never learn that a second process is in the path.
+
+Message passing gave you something concrete to inspect. Every `open`, `write`
+or `devctl` arrives at `splintd` as a message with a type, a command and a
+length, so a rule can describe one malformed request precisely and leave all
+other traffic alone. The kernel also reports who sent each message, which is
+where the client identity in the event log comes from.
+
+secpol made the filter mandatory. The policy types every channel and lets only
+`splintd` connect to the driver, so a client that skips the name and goes
+straight for the driver is refused by the kernel, as you saw in step 12.
+
+On top of that, the rulesets themselves are protected: a signature shows a
+ruleset is authentic, and a monotonic version shows it is current.
 
 ## Where to go next
 
