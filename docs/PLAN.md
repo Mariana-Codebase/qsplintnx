@@ -1,8 +1,9 @@
 # QSplintNX development plan
 
 Deadline: QNX Global Hackathon, 15 Dec 2026 14:00 ET. Category:
-Automotive & Mobility. Bonus targets: Best use of QNX-specific
-Technologies, Best Codelab / Tutorial.
+Low-level Software (planned as Automotive & Mobility until 1 Dec 2026).
+Bonus targets: Best use of QNX-specific Technologies, Best Codelab /
+Tutorial.
 
 ## What QSplintNX is
 
