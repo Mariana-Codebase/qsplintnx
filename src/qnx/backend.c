@@ -14,6 +14,8 @@
  * API references verified against the SDP 8.0 documentation:
  *   devctl()  .../d/devctl.html  (returns EOK or an errno, NOT -1/errno;
  *             dev_info_ptr receives the driver's return value)
+ *   MsgInfo() / _msg_info  .../m/msginfo.html, .../m/_msg_info.html
+ *             (_NTO_MI_UNBLOCK_REQ: the client has an unblock pending)
  */
 
 #define IOFUNC_OCB_T   struct splintd_ocb
@@ -25,6 +27,8 @@
 #include <string.h>
 #include <unistd.h>
 #include <devctl.h>
+#include <poll.h>
+#include <sys/neutrino.h>
 
 #ifndef O_CLOEXEC
 #define O_CLOEXEC 0
@@ -95,6 +99,54 @@ ssize_t splintd_backend_read(splintd_ocb_t *ocb, void *buf, size_t n, off_t *off
     if (off_inout != NULL && *off_inout >= 0)
         *off_inout += r;
     return r;
+}
+
+/* How long one wait slice lasts before splintd checks on the client again. */
+#define SPLINTD_WAIT_SLICE_MS 200
+
+static int client_wants_out(int rcvid)
+{
+    struct _msg_info info;
+    if (MsgInfo(rcvid, &info) == -1)
+        return 1;                              /* rcvid gone: the client died */
+    return (info.flags & _NTO_MI_UNBLOCK_REQ) != 0;
+}
+
+ssize_t splintd_backend_read_wait(splintd_ocb_t *ocb, int rcvid, void *buf, size_t n,
+                                  off_t *off_inout)
+{
+    if (ocb->backend_fd < 0) {
+        errno = EBADF;
+        return -1;
+    }
+    if (ocb->no_poll)
+        return splintd_backend_read(ocb, buf, n, off_inout);
+
+    struct pollfd p = { .fd = ocb->backend_fd, .events = POLLIN | POLLRDNORM };
+    int pr = poll(&p, 1, 0);
+    if (pr < 0 || (pr > 0 && (p.revents & POLLNVAL))) {
+        ocb->no_poll = 1;                      /* driver has no notify support */
+        return splintd_backend_read(ocb, buf, n, off_inout);
+    }
+    if (pr > 0)                                /* data (or EOF/error) is there now */
+        return splintd_backend_read(ocb, buf, n, off_inout);
+
+    /* Nothing ready. A non-blocking backend fd answers EAGAIN by itself. */
+    int fl = fcntl(ocb->backend_fd, F_GETFL);
+    if (fl >= 0 && (fl & O_NONBLOCK))
+        return splintd_backend_read(ocb, buf, n, off_inout);
+
+    for (;;) {
+        pr = poll(&p, 1, SPLINTD_WAIT_SLICE_MS);
+        if (pr > 0)
+            return splintd_backend_read(ocb, buf, n, off_inout);
+        if (pr < 0 && errno != EINTR)
+            return splintd_backend_read(ocb, buf, n, off_inout);
+        if (client_wants_out(rcvid)) {
+            errno = EINTR;
+            return -1;
+        }
+    }
 }
 
 ssize_t splintd_backend_write(splintd_ocb_t *ocb, const void *buf, size_t n)

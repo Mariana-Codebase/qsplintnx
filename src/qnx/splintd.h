@@ -25,6 +25,7 @@
 #ifndef SPLINTD_H
 #define SPLINTD_H
 
+#include <pthread.h>
 #include <stdint.h>
 
 /* The QNX resmgr headers use IOFUNC_OCB_T / IOFUNC_ATTR_T (defined by each .c
@@ -59,10 +60,20 @@ typedef struct splintd_mapping {
     int                     link_id;
 } splintd_mapping_t;
 
-/* Per-open state. iofunc_ocb_t MUST be first (library casts). */
+/* Per-open state. iofunc_ocb_t MUST be first (library casts).
+ *
+ * Locking is the "two-level" scheme from the QNX resource-manager docs: the
+ * library calls lock_ocb before every I/O handler, and splintd's lock_ocb
+ * takes this OCB's own recursive mutex and then the attribute lock. Handlers
+ * drop the attribute lock (and keep the OCB lock) while they wait on the
+ * backend, so one client blocked in read() cannot stall the other opens of
+ * the same path, while calls on the SAME open stay serialised: backend_fd and
+ * hdr.offset are only touched with the OCB lock held. */
 typedef struct splintd_ocb {
     iofunc_ocb_t        hdr;
+    pthread_mutex_t     lock;            /* per-open lock, recursive   */
     int                 backend_fd;      /* -1 if not open             */
+    int                 no_poll;         /* backend does not support poll() */
     splint_client_t     client;          /* resolved at open           */
     splintd_mapping_t  *map;
 } splintd_ocb_t;
@@ -109,6 +120,10 @@ void          splintd_ocb_free(IOFUNC_OCB_T *ocb);
 int     splintd_backend_open(splintd_ocb_t *ocb, int oflag);         /* 0 or errno */
 void    splintd_backend_close(splintd_ocb_t *ocb);
 ssize_t splintd_backend_read(splintd_ocb_t *ocb, void *buf, size_t n, off_t *off_inout);
+/* Like splintd_backend_read, but when no data is ready it waits in slices and
+ * gives up with EINTR as soon as the client behind rcvid asks to be unblocked
+ * (signal, timeout) or goes away, so a dead reader cannot pin a worker. */
+ssize_t splintd_backend_read_wait(splintd_ocb_t *ocb, int rcvid, void *buf, size_t n, off_t *off_inout);
 ssize_t splintd_backend_write(splintd_ocb_t *ocb, const void *buf, size_t n);
 /* Returns EOK or errno; *ret_val gets devctl's return_info. out buffer
  * is the same as in (devctl semantics), sized max(in_len, out_cap). */

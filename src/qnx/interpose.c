@@ -31,6 +31,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <time.h>
+#include <pthread.h>
 #include <sys/neutrino.h>
 #include <sys/syspage.h>
 
@@ -171,6 +172,16 @@ IOFUNC_OCB_T *splintd_ocb_calloc(resmgr_context_t *ctp, IOFUNC_ATTR_T *attr)
     splintd_ocb_t *ocb = calloc(1, sizeof *ocb);
     if (ocb == NULL)
         return NULL;
+    /* Recursive, as the resource-manager docs require for OCB locks. */
+    pthread_mutexattr_t ma;
+    pthread_mutexattr_init(&ma);
+    pthread_mutexattr_settype(&ma, PTHREAD_MUTEX_RECURSIVE);
+    int merr = pthread_mutex_init(&ocb->lock, &ma);
+    pthread_mutexattr_destroy(&ma);
+    if (merr != 0) {
+        free(ocb);
+        return NULL;
+    }
     ocb->backend_fd = -1;
     ocb->map        = attr;        /* the handle IS the mapping (attr first) */
 
@@ -179,6 +190,7 @@ IOFUNC_OCB_T *splintd_ocb_calloc(resmgr_context_t *ctp, IOFUNC_ATTR_T *attr)
         int err = splintd_backend_open(ocb, tls_pending.oflag);
         if (err != 0) {
             tls_pending.backend_err = err;
+            pthread_mutex_destroy(&ocb->lock);
             free(ocb);
             return NULL;           /* iofunc_open_default() -> ENFILE/ENOMEM */
         }
@@ -193,8 +205,38 @@ void splintd_ocb_free(IOFUNC_OCB_T *ocb_)
         return;
     if (ocb->backend_fd >= 0)       /* defensive: close_ocb normally did this */
         splintd_backend_close(ocb);
+    pthread_mutex_destroy(&ocb->lock);
     free(ocb);
 }
+
+/* ------------------------------------------------------------------ */
+/* Two-level locking (see splintd.h and "Locking in the resource        */
+/* manager", QNX 8.0 Getting Started): OCB first, then the attribute.   */
+/* ------------------------------------------------------------------ */
+
+static int splintd_lock_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb_)
+{
+    (void)ctp; (void)reserved;
+    splintd_ocb_t *ocb = ocb_;
+    pthread_mutex_lock(&ocb->lock);
+    iofunc_attr_lock(ocb->hdr.attr);
+    return EOK;
+}
+
+static int splintd_unlock_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T *ocb_)
+{
+    (void)ctp; (void)reserved;
+    splintd_ocb_t *ocb = ocb_;
+    iofunc_attr_unlock(ocb->hdr.attr);
+    pthread_mutex_unlock(&ocb->lock);
+    return EOK;
+}
+
+/* Around a call into the backend, let go of the attribute (shared by every
+ * open of the path) and keep the OCB. Everything is relocked before the
+ * handler returns, as the library expects. */
+static inline void attr_release(splintd_ocb_t *ocb)  { iofunc_attr_unlock(ocb->hdr.attr); }
+static inline void attr_reacquire(splintd_ocb_t *ocb) { iofunc_attr_lock(ocb->hdr.attr); }
 
 /* ------------------------------------------------------------------ */
 /* Handlers.                                                           */
@@ -241,7 +283,11 @@ static int io_open(resmgr_context_t *ctp, io_open_t *msg,
     tls_pending.backend_err = 0;
     tls_pending.valid       = 1;
 
+    /* Connect messages get no lock_ocb; take the attribute ourselves so the
+     * open counts in it change atomically with close_ocb's (recursive lock). */
+    iofunc_attr_lock(map);
     int status = iofunc_open_default(ctp, msg, &map->attr, extra);
+    iofunc_attr_unlock(map);
 
     tls_pending.valid = 0;
 
@@ -288,9 +334,12 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb_)
         return splintd_block_reply(&m, &v, t0);
 
     off_t   off = (off_t)ocb->hdr.offset;
-    ssize_t got = splintd_backend_read(ocb, tls_iobuf, want, &off);
+    attr_release(ocb);
+    ssize_t got = splintd_backend_read_wait(ocb, ctp->rcvid, tls_iobuf, want, &off);
+    int     rerr = errno;
+    attr_reacquire(ocb);
     if (got < 0)
-        return errno ? errno : EIO;
+        return rerr ? rerr : EIO;
     ocb->hdr.offset = (off_t)off;
 
     splintd_allow_account(&m, &v, t0);
@@ -349,9 +398,12 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb_)
     if (v.action == SPLINT_BLOCK)
         return splintd_block_reply(&m, &v, t0);
 
+    attr_release(ocb);
     ssize_t wr = splintd_backend_write(ocb, tls_iobuf, real);
+    int     werr = errno;
+    attr_reacquire(ocb);
     if (wr < 0)
-        return errno ? errno : EIO;
+        return werr ? werr : EIO;
     ocb->hdr.offset += (off_t)wr;
 
     splintd_allow_account(&m, &v, t0);
@@ -425,7 +477,9 @@ static int io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb_
      * of letting the real driver respond, which would make splintd lie about
      * the backend. The scratch buffer doubles as the devctl in/out area. */
     int ret_val = 0;
+    attr_release(ocb);
     int err = splintd_backend_devctl(ocb, dcmd, tls_iobuf, in_real, buf_cap, &ret_val);
+    attr_reacquire(ocb);
     if (err != EOK)
         return err;                    /* devctl() returns an errno directly */
 
@@ -512,4 +566,6 @@ void splintd_interpose_init_funcs(resmgr_connect_funcs_t *cf, resmgr_io_funcs_t 
     io->lseek     = io_lseek;
     io->close_ocb = io_close_ocb;
     io->msg       = io_deny_msg;
+    io->lock_ocb   = splintd_lock_ocb;     /* two-level locking, see splintd.h */
+    io->unlock_ocb = splintd_unlock_ocb;
 }
