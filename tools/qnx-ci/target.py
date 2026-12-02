@@ -60,7 +60,7 @@ class Console:
         self.n = getattr(self, "n", 0) + 1
         self.buf = ""
         os.write(self.fd, (f"{cmd}; echo QNXCI-END-{self.n}\r").encode())
-        ok = self.wait(rf"(^|\n)QNXCI-END-{self.n}\r?\n", timeout)
+        ok = self.wait(rf"(^|\n)QNXCI-END-{self.n}[\r ]*\n", timeout)
         self.pump(0.3)
         return ok, self.buf
 
