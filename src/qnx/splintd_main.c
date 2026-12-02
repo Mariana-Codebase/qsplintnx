@@ -643,6 +643,14 @@ int main(int argc, char **argv)
     sigaddset(&set, SIGHUP);
     pthread_sigmask(SIG_BLOCK, &set, NULL);
 
+    /* The watcher that passes a client's unblock on to the driver (backend.c).
+     * SPLINTD_KICK_SIGNAL stays unblocked in the workers so it can interrupt
+     * a call into the driver. */
+    if (splintd_inflight_start() != 0) {
+        fprintf(stderr, "splintd: unblock watcher: %s\n", strerror(errno));
+        return 1;
+    }
+
     /* Data-path pool, and a small separate pool for the control channel. */
     if (start_resmgr_pool(g_splintd.dpp, "splintd",
                           (threads < 2) ? 1u : 2u, (unsigned)threads) != 0)

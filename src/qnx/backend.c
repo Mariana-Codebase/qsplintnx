@@ -28,6 +28,9 @@
 #include <unistd.h>
 #include <devctl.h>
 #include <poll.h>
+#include <pthread.h>
+#include <signal.h>
+#include <time.h>
 #include <sys/neutrino.h>
 
 #ifndef O_CLOEXEC
@@ -93,7 +96,7 @@ ssize_t splintd_backend_read(splintd_ocb_t *ocb, void *buf, size_t n, off_t *off
     ssize_t r;
     do {
         r = read(ocb->backend_fd, buf, n);
-    } while (r < 0 && errno == EINTR);
+    } while (r < 0 && errno == EINTR && !splintd_inflight_kicked());
 
     if (r < 0) {
         count_forward_error();
@@ -102,6 +105,95 @@ ssize_t splintd_backend_read(splintd_ocb_t *ocb, void *buf, size_t n, off_t *off
     if (off_inout != NULL && *off_inout >= 0)
         *off_inout += r;
     return r;
+}
+
+/* ------------------------------------------------------------------ */
+/* Calls in flight to the driver, and the watcher that unblocks them.  */
+/* ------------------------------------------------------------------ */
+
+#define INFLIGHT_SLOTS 64            /* more than the thread pool maximum */
+#define WATCH_PERIOD_MS 200
+
+typedef struct {
+    pthread_t             tid;
+    int                   rcvid;
+    int                   used;
+    volatile sig_atomic_t kicked;
+} inflight_t;
+
+static inflight_t       g_inflight[INFLIGHT_SLOTS];
+static pthread_mutex_t  g_inflight_mx = PTHREAD_MUTEX_INITIALIZER;
+static _Thread_local int tls_slot = -1;
+
+static void kick_handler(int sig) { (void)sig; }   /* only interrupts the call */
+
+static int client_wants_out(int rcvid);
+
+static void *inflight_watch(void *arg)
+{
+    (void)arg;
+    struct timespec ts = { 0, WATCH_PERIOD_MS * 1000000L };
+    for (;;) {
+        nanosleep(&ts, NULL);
+        pthread_mutex_lock(&g_inflight_mx);
+        for (int i = 0; i < INFLIGHT_SLOTS; i++) {
+            inflight_t *f = &g_inflight[i];
+            if (f->used && !f->kicked && client_wants_out(f->rcvid)) {
+                f->kicked = 1;
+                pthread_kill(f->tid, SPLINTD_KICK_SIGNAL);
+            }
+        }
+        pthread_mutex_unlock(&g_inflight_mx);
+    }
+    return NULL;
+}
+
+int splintd_inflight_start(void)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = kick_handler;        /* no SA_RESTART: the call returns EINTR */
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SPLINTD_KICK_SIGNAL, &sa, NULL) != 0)
+        return -1;
+    pthread_t t;
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+    int r = pthread_create(&t, &a, inflight_watch, NULL);
+    pthread_attr_destroy(&a);
+    return r == 0 ? 0 : -1;
+}
+
+void splintd_inflight_begin(int rcvid)
+{
+    pthread_mutex_lock(&g_inflight_mx);
+    for (int i = 0; i < INFLIGHT_SLOTS; i++) {
+        if (!g_inflight[i].used) {
+            g_inflight[i].tid = pthread_self();
+            g_inflight[i].rcvid = rcvid;
+            g_inflight[i].kicked = 0;
+            g_inflight[i].used = 1;
+            tls_slot = i;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_inflight_mx);   /* no free slot: the call is just not tracked */
+}
+
+void splintd_inflight_end(void)
+{
+    if (tls_slot < 0)
+        return;
+    pthread_mutex_lock(&g_inflight_mx);     /* after this the watcher cannot kick us */
+    g_inflight[tls_slot].used = 0;
+    pthread_mutex_unlock(&g_inflight_mx);
+    tls_slot = -1;
+}
+
+int splintd_inflight_kicked(void)
+{
+    return tls_slot >= 0 && g_inflight[tls_slot].kicked;
 }
 
 /* How long one wait slice lasts before splintd checks on the client again. */
@@ -145,7 +237,7 @@ ssize_t splintd_backend_read_wait(splintd_ocb_t *ocb, int rcvid, void *buf, size
             return splintd_backend_read(ocb, buf, n, off_inout);
         if (pr < 0 && errno != EINTR)
             return splintd_backend_read(ocb, buf, n, off_inout);
-        if (client_wants_out(rcvid)) {
+        if (splintd_inflight_kicked() || client_wants_out(rcvid)) {
             errno = EINTR;
             return -1;
         }
@@ -166,8 +258,10 @@ ssize_t splintd_backend_write(splintd_ocb_t *ocb, const void *buf, size_t n)
     while (done < n) {
         ssize_t w = write(ocb->backend_fd, p + done, n - done);
         if (w < 0) {
-            if (errno == EINTR)
+            if (errno == EINTR && !splintd_inflight_kicked())
                 continue;
+            if (errno == EINTR)                /* the client gave up */
+                return done > 0 ? (ssize_t)done : -1;
             count_forward_error();
             return done > 0 ? (ssize_t)done : -1;
         }
@@ -217,7 +311,7 @@ int splintd_backend_devctl(splintd_ocb_t *ocb, int dcmd, void *buf,
     int r;
     do {
         r = devctl(ocb->backend_fd, dcmd, buf, buf_cap, &info);
-    } while (r == EINTR);
+    } while (r == EINTR && !splintd_inflight_kicked());
 
     if (ret_val != NULL)
         *ret_val = info;

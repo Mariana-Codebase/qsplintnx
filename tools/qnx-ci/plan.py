@@ -60,6 +60,13 @@ PLAN = [
    "cmd": T("splintd_t", "./splintd -s /dev/ser2 -r stock-ser2.rules -c /dev/splint/ctl") + " & sleep 1; " + T("ser_client_t", "./conctest hol /dev/ser2") + "; slay -f splintd; sleep 1",
    "expect": [r"conctest hol: PASS"], "timeout": 60},
 
+  {"name": "a client's unblock reaches the driver through splintd (signal and kill)",
+   "cmd": CLEAN + T("vendor_can_t", "./vendor_can -H -p /dev/.splint/vendor_can") + " >/dev/null 2>&1 & sleep 1; "
+          + T("splintd_t", "./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl") + " & sleep 1; "
+          + ("" if SECURE else "echo '# straight at the driver, for comparison:'; ./conctest unblock /dev/.splint/vendor_can; ")
+          + "echo '# through splintd:'; " + T("can_client_t", "./conctest unblock /dev/vendor_can") + "; " + CLEAN,
+   "expect": [r"# through splintd:[\s\S]*conctest unblock: PASS"], "timeout": 60},
+
   {"name": "integrity: prepare tampered and unsigned copies",
    "cmd": "rm -f ver.store; cp cve-demo-0042.rules tampered.rules; cp cve-demo-0042.rules.sig tampered.rules.sig; "
           "echo '# one extra line' >> tampered.rules; cp patch-v1.rules unsigned.rules; rm -f unsigned.rules.sig; echo prepared",

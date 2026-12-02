@@ -26,6 +26,7 @@
 #define SPLINTD_H
 
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 
 /* The QNX resmgr headers use IOFUNC_OCB_T / IOFUNC_ATTR_T (defined by each .c
@@ -128,6 +129,22 @@ ssize_t splintd_backend_read(splintd_ocb_t *ocb, void *buf, size_t n, off_t *off
  * take the plain read, one message, as before. */
 ssize_t splintd_backend_read_wait(splintd_ocb_t *ocb, int rcvid, void *buf, size_t n, off_t *off_inout);
 ssize_t splintd_backend_write(splintd_ocb_t *ocb, const void *buf, size_t n);
+
+/* Passing a client's unblock on to the driver.
+ *
+ * A worker that calls into the driver for a client marks the call in flight
+ * (begin/end). A watcher thread looks at every call in flight a few times a
+ * second; when its client has asked to be unblocked (a signal or timeout,
+ * _NTO_MI_UNBLOCK_REQ) or has died, the watcher sends the worker
+ * SPLINTD_KICK_SIGNAL. The kernel turns that into an unblock request to the
+ * driver, a driver that honours it answers EINTR, and the backend call returns
+ * EINTR instead of being retried. Start the watcher once, before the thread
+ * pool, with splintd_inflight_start(). */
+#define SPLINTD_KICK_SIGNAL SIGUSR2
+int  splintd_inflight_start(void);
+void splintd_inflight_begin(int rcvid);
+void splintd_inflight_end(void);
+int  splintd_inflight_kicked(void);
 /* Returns EOK or errno; *ret_val gets devctl's return_info. out buffer
  * is the same as in (devctl semantics), sized max(in_len, out_cap). */
 int     splintd_backend_devctl(splintd_ocb_t *ocb, int dcmd, void *buf,

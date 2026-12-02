@@ -39,6 +39,8 @@ static struct {
     uint32_t      ring_head, ring_count;
     uint8_t      *filter_table;      /* VCAN_FILTER_TABLE_BYTES usable */
     int           verbose;
+    int           allow_hold;        /* -H: TEST_HOLD enabled            */
+    int           held_rcvid;        /* pending TEST_HOLD, or -1         */
 } S;
 
 /* Allocate two pages, make the second one inaccessible, and return a pointer
@@ -123,6 +125,14 @@ static int vcan_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *oc
         nbytes = (int)VCAN_FILTER_TABLE_BYTES;
         break;
     }
+    case VCAN_DCMD_TEST_HOLD: {
+        if (!S.allow_hold)
+            return ENOTTY;
+        if (S.held_rcvid != -1)
+            return EBUSY;
+        S.held_rcvid = ctp->rcvid;     /* answered by vcan_unblock() */
+        return _RESMGR_NOREPLY;
+    }
     default:
         return ENOTTY;
     }
@@ -131,6 +141,19 @@ static int vcan_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *oc
     msg->o.ret_val = EOK;
     msg->o.nbytes  = nbytes;
     return _RESMGR_PTR(ctp, &msg->o, sizeof msg->o + (size_t)nbytes);
+}
+
+/* The caller of a held TEST_HOLD asked to be unblocked (or died): answer it
+ * now with EINTR, the way a driver abandons a wait on hardware. */
+static int vcan_unblock(resmgr_context_t *ctp, io_pulse_t *msg, RESMGR_OCB_T *ocb)
+{
+    int who = msg->value.sival_int;
+    if (S.held_rcvid != -1 && (who == S.held_rcvid || ctp->rcvid == S.held_rcvid)) {
+        MsgError(S.held_rcvid, EINTR);
+        S.held_rcvid = -1;
+        return _RESMGR_NOREPLY;
+    }
+    return iofunc_unblock_default(ctp, msg, ocb);
 }
 
 /* ------------------------------------------------------------------ */
@@ -170,10 +193,12 @@ int main(int argc, char **argv)
 {
     const char *path = VCAN_BACKEND_PATH;
     int c;
-    while ((c = getopt(argc, argv, "p:v")) != -1) {
+    S.held_rcvid = -1;
+    while ((c = getopt(argc, argv, "p:vH")) != -1) {
         if (c == 'p') path = optarg;
         else if (c == 'v') S.verbose = 1;
-        else { fprintf(stderr, "usage: %s [-p path] [-v]\n", argv[0]); return 1; }
+        else if (c == 'H') S.allow_hold = 1;      /* enable the TEST_HOLD aid */
+        else { fprintf(stderr, "usage: %s [-p path] [-v] [-H]\n", argv[0]); return 1; }
     }
 
     S.filter_table = guarded_alloc(VCAN_FILTER_TABLE_BYTES);
@@ -194,8 +219,9 @@ int main(int argc, char **argv)
     static resmgr_connect_funcs_t cf;
     static resmgr_io_funcs_t      io;
     iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &cf, _RESMGR_IO_NFUNCS, &io);
-    io.devctl = vcan_devctl;
-    io.read   = vcan_read;
+    io.devctl  = vcan_devctl;
+    io.read    = vcan_read;
+    io.unblock = vcan_unblock;
 
     static iofunc_attr_t attr;
     iofunc_attr_init(&attr, S_IFCHR | 0666, NULL, NULL);

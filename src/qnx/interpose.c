@@ -335,8 +335,10 @@ static int io_read(resmgr_context_t *ctp, io_read_t *msg, RESMGR_OCB_T *ocb_)
 
     off_t   off = (off_t)ocb->hdr.offset;
     attr_release(ocb);
+    splintd_inflight_begin(ctp->rcvid);
     ssize_t got = splintd_backend_read_wait(ocb, ctp->rcvid, tls_iobuf, want, &off);
     int     rerr = errno;
+    splintd_inflight_end();
     attr_reacquire(ocb);
     if (got < 0)
         return rerr ? rerr : EIO;
@@ -399,8 +401,10 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb_)
         return splintd_block_reply(&m, &v, t0);
 
     attr_release(ocb);
+    splintd_inflight_begin(ctp->rcvid);
     ssize_t wr = splintd_backend_write(ocb, tls_iobuf, real);
     int     werr = errno;
+    splintd_inflight_end();
     attr_reacquire(ocb);
     if (wr < 0)
         return werr ? werr : EIO;
@@ -478,7 +482,9 @@ static int io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb_
      * the backend. The scratch buffer doubles as the devctl in/out area. */
     int ret_val = 0;
     attr_release(ocb);
+    splintd_inflight_begin(ctp->rcvid);
     int err = splintd_backend_devctl(ocb, dcmd, tls_iobuf, in_real, buf_cap, &ret_val);
+    splintd_inflight_end();
     attr_reacquire(ocb);
     if (err != EOK)
         return err;                    /* devctl() returns an errno directly */

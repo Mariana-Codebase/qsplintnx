@@ -18,6 +18,14 @@
  *       tcgetattr() and write() answered. Then the blocked child is killed and
  *       the path must keep working (a stuck worker would show up here).
  *
+ *   conctest unblock <path>
+ *       Needs vendor_can -H. A child sends TEST_HOLD, which the driver answers
+ *       only when the caller gives up, and gets SIGALRM one second later: the
+ *       devctl must come back with EINTR soon after, which means the unblock
+ *       went through splintd to the driver. Then a child holding the request
+ *       is killed outright, and a new hold must not get EBUSY, which means the
+ *       driver let go of the first one and splintd's worker is free again.
+ *
  * Exit 0 on PASS, 1 on FAIL. Every step prints what it saw.
  */
 #include <devctl.h>
@@ -184,6 +192,68 @@ static int hol(const char *path)
     return ok_concurrent && ok_after ? 0 : 1;
 }
 
+/* --------------------------------------------------------------- unblock */
+/* Child: hold, and return how the devctl ended. alarm_s 0 = wait to be killed. */
+static void hold_child(const char *path, unsigned alarm_s)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_alarm;          /* no SA_RESTART */
+    sigaction(SIGALRM, &sa, NULL);
+    int fd = open(path, O_RDWR);
+    if (fd < 0) { printf("  child: open %s: %s\n", path, strerror(errno)); _exit(3); }
+    uint32_t v = 0;
+    if (alarm_s) alarm(alarm_s);
+    double t0 = now_ms();
+    int r = devctl(fd, VCAN_DCMD_TEST_HOLD, &v, sizeof v, NULL);
+    double dt = now_ms() - t0;
+    printf("  child: TEST_HOLD returned %s after %.0f ms\n", r == EOK ? "EOK" : strerror(r), dt);
+    if (r == EINTR && dt < 1600) _exit(0);
+    _exit(r == EBUSY ? 4 : 1);
+}
+
+/* Wait for a child, giving up after limit_s seconds. */
+static int reap(pid_t pid, unsigned limit_s, int *status)
+{
+    for (unsigned i = 0; i < limit_s * 10; i++) {
+        pid_t w = waitpid(pid, status, WNOHANG);
+        if (w == pid) return 0;
+        usleep(100 * 1000);
+    }
+    return -1;
+}
+
+static int unblock(const char *path)
+{
+    int st = 0, ok1 = 0, ok2 = 0;
+    printf("conctest unblock: %s\n", path);
+
+    printf("  1. a held request, the caller interrupted by SIGALRM after 1 s\n");
+    pid_t c = fork();
+    if (c == 0) hold_child(path, 1);
+    if (reap(c, 5, &st) != 0) { printf("  child still blocked after 5 s\n"); kill(c, SIGKILL); reap(c, 2, &st); }
+    else ok1 = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+
+    printf("  2. a held request whose caller is killed\n");
+    c = fork();
+    if (c == 0) hold_child(path, 0);
+    usleep(500 * 1000);
+    kill(c, SIGKILL);
+    int gone = reap(c, 5, &st) == 0;
+    printf("  killed child %s\n", gone ? "reaped" : "did NOT exit within 5 s");
+    usleep(600 * 1000);
+    printf("  3. the next hold is accepted (not EBUSY) and interrupted again\n");
+    c = fork();
+    if (c == 0) hold_child(path, 1);
+    if (reap(c, 5, &st) != 0) { printf("  child still blocked after 5 s\n"); kill(c, SIGKILL); reap(c, 2, &st); }
+    else ok2 = gone && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+
+    int ok = ok1 && ok2;
+    printf("conctest unblock: %s (signal %s, kill %s)\n", ok ? "PASS" : "FAIL",
+           ok1 ? "passed through" : "LOST", ok2 ? "released the driver" : "LEFT IT HELD");
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -191,6 +261,8 @@ int main(int argc, char **argv)
         return same(argv[2], argc > 3 ? (unsigned)atoi(argv[3]) : 2000u);
     if (argc >= 3 && strcmp(argv[1], "hol") == 0)
         return hol(argv[2]);
-    fprintf(stderr, "usage: conctest same <path> [iterations] | conctest hol <path>\n");
+    if (argc >= 3 && strcmp(argv[1], "unblock") == 0)
+        return unblock(argv[2]);
+    fprintf(stderr, "usage: conctest same <path> [iterations] | hol <path> | unblock <path>\n");
     return 2;
 }
