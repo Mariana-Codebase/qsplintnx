@@ -27,6 +27,7 @@
 #include "splintd.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -152,7 +153,7 @@ static void version_store_load(void)
             }
             g_active_hash_known = ok;
         } else if (strncmp(line, "path ", 5) == 0) {
-            snprintf(g_stored_path, sizeof g_stored_path, "%s", line + 5);
+            snprintf(g_stored_path, sizeof g_stored_path, "%.255s", line + 5);
         }
     }
     fclose(f);
@@ -347,9 +348,12 @@ int splintd_load_rules(const char *path, splint_parse_error_t *err)
     crypto_hash_sha512(hash, (const unsigned char *)buf, total);
 
     /* Absolute path of what is being activated, for SIGHUP and the store. */
+    char resolved[PATH_MAX];               /* realpath() writes up to PATH_MAX */
     char abspath[256];
-    if (realpath(path, abspath) == NULL)
-        snprintf(abspath, sizeof abspath, "%s", path);
+    if (realpath(path, resolved) != NULL && strlen(resolved) < sizeof abspath)
+        memcpy(abspath, resolved, strlen(resolved) + 1);
+    else
+        snprintf(abspath, sizeof abspath, "%.255s", path);
 
     splint_ruleset_t *rs = NULL;
     int rc = splint_rules_parse(buf, total, &rs, err);
