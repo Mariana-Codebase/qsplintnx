@@ -68,6 +68,10 @@ PLAN = [
   {"name": "integrity: version floor persisted",
    "cmd": "cat ver.store; slay -f splintd; sleep 1", "expect": [r"\b4\b"]},
 
+  {"name": "latency through splintd (idle, 100000 calls per series)",
+   "cmd": "N=100000 ./run_bench.sh", "until": DONE, "timeout": 240,
+   "expect": [r"get_status", r"set_filter"]},
+
   {"name": "fail-closed / fail-open behaviour",
    "cmd": "SECPOL=1 ./run_fail.sh", "until": DONE, "timeout": 240,
    "expect": [r"C\. supervised", r"B\. shadow mode"]},
@@ -75,4 +79,10 @@ PLAN = [
   {"name": "watchdog respawns a wedged splintd",
    "cmd": "SECPOL=1 ./run_watchdog.sh", "until": DONE, "timeout": 120,
    "expect": [r"4\. recovered[\s\S]*ping OK"]},
+
+  # Kept in the transcript for the secure-mode policy: what develop mode let
+  # through that the fragment does not grant (docs/qemu-validation.md).
+  {"name": "secpolgenerate: rules the policy is missing",
+   "cmd": "echo '--- policy'; cat /dev/secpolgenerate/policy; echo '--- errors'; cat /dev/secpolgenerate/errors; echo '--- end'",
+   "expect": [r"--- end"], "timeout": 30},
 ]

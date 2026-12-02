@@ -54,7 +54,7 @@ fi
 echo "== payload"
 P="$WORK/payload"; mkdir -p "$P"
 B=build/qnx-gcc_ntox86_64
-cp $B/splintd $B/splintctl $B/vendor_can $B/can_client $B/exploit $B/fwdtest $B/sertest $B/conctest "$P"/
+cp $B/splintd $B/splintctl $B/vendor_can $B/can_client $B/exploit $B/fwdtest $B/sertest $B/conctest $B/bench_ipc "$P"/
 cp demo/rules/*.rules demo/rules/*.rules.sig demo/*.sh "$P"/
 # A ruleset with two signatures: the demo key and a throwaway co-signer.
 sed 's/^version 3$/version 4/' demo/rules/patch-v3.rules > "$P/cosigned.rules"

@@ -60,6 +60,9 @@ int splintd_backend_open(splintd_ocb_t *ocb, int oflag)
         return errno ? errno : EIO;
     }
     ocb->backend_fd = fd;
+    /* A terminal backend is where read() blocks waiting for data; only there
+     * is the interruptible wait worth its extra poll() message. */
+    ocb->wait_mode = isatty(fd);
     return 0;
 }
 
@@ -119,7 +122,7 @@ ssize_t splintd_backend_read_wait(splintd_ocb_t *ocb, int rcvid, void *buf, size
         errno = EBADF;
         return -1;
     }
-    if (ocb->no_poll)
+    if (!ocb->wait_mode || ocb->no_poll)
         return splintd_backend_read(ocb, buf, n, off_inout);
 
     struct pollfd p = { .fd = ocb->backend_fd, .events = POLLIN | POLLRDNORM };
