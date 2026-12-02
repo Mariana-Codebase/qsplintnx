@@ -32,9 +32,14 @@ PLAN = [
               r"splintctl_t exit 0"],
    "forbid": [r"getcwd: Operation not permitted"]},
 
+] + ([] if SECURE else [
+  # The vendor driver is relocated in the secure policy, so it may not attach
+  # its public path there; shadow mode is covered on the secure image by the
+  # stock serial driver below.
   {"name": "shadow mode on the original path",
    "cmd": CLEAN + SP + "./run_shadow.sh", "timeout": 180,
    "expect": [r"OK: rules activated", r"TRIGGER: blocked"]},
+]) + [
 
   {"name": "forwarding integrity (fwdtest)",
    "cmd": CLEAN + T("vendor_can_t", "./vendor_can -p /dev/.splint/vendor_can") + " >/dev/null 2>&1 & sleep 1; "

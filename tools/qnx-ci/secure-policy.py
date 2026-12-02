@@ -36,6 +36,12 @@ EXTRA = """
 allow splintctl_t self:ability {
     channel_connect:devb_t
 };
+# splintd reads its rules and their .sig files, and writes the version store,
+# on the filesystem (devb_t). On a develop image the plan starts it untyped in
+# most steps, so the develop run cannot show this; the first secure run did.
+allow splintd_t self:ability {
+    channel_connect:devb_t
+};
 """
 
 
@@ -123,6 +129,9 @@ def main():
         f.write(base); base_path = f.name
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools/secpolgen/secpolgen.py"), a.config,
                         "--base", base_path, "-o", a.output], capture_output=True, text=True)
+    if r.returncode == 0:   # name the input, not the temporary file, in the header
+        t = open(a.output).read().replace(base_path, os.path.relpath(a.console_log, ROOT), 1)
+        open(a.output, "w").write(t)
     os.unlink(base_path)
     sys.stderr.write(r.stderr)
     for l in log:

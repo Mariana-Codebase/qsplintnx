@@ -1,4 +1,4 @@
-# ---- base policy: /tmp/tmp8q__059_.secpol ----
+# ---- base policy: docs/ci/20261202-48cdbcf-develop/console.log ----
 # ---- base: rules secpolgenerate recorded for the system in a develop-mode
 # ---- run of tools/qnx-ci, edited by tools/qnx-ci/secure-policy.py
 type default;
@@ -505,6 +505,12 @@ allow sshd_t {
 # splintctl resolves the rules path it is given (relative paths need getcwd)
 # and checks the file is readable, both through the filesystem (devb_t).
 allow splintctl_t self:ability {
+    channel_connect:devb_t
+};
+# splintd reads its rules and their .sig files, and writes the version store,
+# on the filesystem (devb_t). On a develop image the plan starts it untyped in
+# most steps, so the develop run cannot show this; the first secure run did.
+allow splintd_t self:ability {
     channel_connect:devb_t
 };
 
