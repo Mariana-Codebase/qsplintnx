@@ -97,7 +97,9 @@ def main():
     results, booted = [], con.wait(r"Startup complete", 180)
     if booted:
         con.pump(8)
-        for line in ["mkdir -p /data/p /data/q && mount -t dos /dev/hd1t6 /data/p",
+        # /data persists between boots of the same image: start from an empty
+        # /data/q so no file from an earlier run can stand in for a missing one.
+        for line in ["rm -rf /data/q; mkdir -p /data/p /data/q && mount -t dos /dev/hd1t6 /data/p",
                      "cp /data/p/[a-z]* /data/q/ && cd /data/q && chmod 755 *",
                      "export COLUMNS=200; uname -a; secpolctl -s 2>/dev/null || true"]:
             con.run(line)
