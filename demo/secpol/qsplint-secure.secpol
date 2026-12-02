@@ -1,6 +1,15 @@
-# ---- base policy: /tmp/tmp32g3nu7m.secpol ----
+# ---- base policy: /tmp/tmp8q__059_.secpol ----
 # ---- base: rules secpolgenerate recorded for the system in a develop-mode
 # ---- run of tools/qnx-ci, edited by tools/qnx-ci/secure-policy.py
+type default;
+type can_client_t;
+type exploit_t;
+type ser_client_t;
+type splint_ctl_t;
+type splint_data_t;
+type splintctl_t;
+type splintd_t;
+type vendor_can_t;
 # This represents policy updates for policy id 94f94cc3.  It contains the rules
 # representing the result of actions that would have failed with the existing
 # policy.
@@ -512,15 +521,15 @@ allow splintctl_t self:ability {
 # two can be governed separately. QSplintNX relies on both properties.
 
 # ---- types ---------------------------------------------------------------
-type splintd_t;
-type splintctl_t;
-type splint_data_t;
-type splint_ctl_t;
-type vendor_can_t;
+# type splintd_t; (already declared in base policy)
+# type splintctl_t; (already declared in base policy)
+# type splint_data_t; (already declared in base policy)
+# type splint_ctl_t; (already declared in base policy)
+# type vendor_can_t; (already declared in base policy)
 # type devc_t; (already declared in base policy)
-type can_client_t;
-type exploit_t;
-type ser_client_t;
+# type can_client_t; (already declared in base policy)
+# type exploit_t; (already declared in base policy)
+# type ser_client_t; (already declared in base policy)
 
 # ---- splintd -------------------------------------------------------------
 # splintd is a resource manager: it attaches the public paths and its

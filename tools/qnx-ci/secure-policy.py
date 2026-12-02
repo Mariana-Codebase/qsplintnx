@@ -67,7 +67,7 @@ def edit(stmt, log):
         return stmt
     words = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", body)
     subject = words[1] if len(words) > 1 and words[0] in ("allow", "allow_attach", "allow_link") else None
-    if words[:1] == ["type"] and words[1] in OUR_TYPES:
+    if words[:1] == ["type"] and (words[1] in OUR_TYPES or words[1] == "default"):
         return None
     if subject in OUR_TYPES:
         log.append(f"dropped (secpolgen supplies it): {body.splitlines()[0]} ...")
@@ -109,8 +109,15 @@ def main():
         e = edit(st, log)
         if e is not None:
             kept.append(e)
+    # The policy compiler wants every type declared before its first use, and
+    # the base already names QSplintNX types (the console may start them), so
+    # they are declared up front and secpolgen does not declare them again.
+    # 'default' is the type of untyped processes; secpolgenerate uses it
+    # without declaring it, which a secure build rejects.
+    decls = "".join(f"type {t};\n" for t in ["default"] + sorted(OUR_TYPES))
     base = ("# ---- base: rules secpolgenerate recorded for the system in a develop-mode\n"
             "# ---- run of tools/qnx-ci, edited by tools/qnx-ci/secure-policy.py\n"
+            + decls
             + re.sub(r"\n(# ===)", r"\n\n\1", "\n".join(kept).strip()) + "\n" + EXTRA)
     with tempfile.NamedTemporaryFile("w", suffix=".secpol", delete=False) as f:
         f.write(base); base_path = f.name
