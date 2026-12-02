@@ -21,7 +21,7 @@
 
 <p align="center">
   <a href="https://mariana-codebase.github.io/qsplintnx/"><img alt="Live demo" src="https://img.shields.io/badge/%E2%96%B6%20live%20demo-try%20it%20in%20your%20browser-1f6bff?style=for-the-badge"></a>
-  <a href="docs/video/QSplintNX_demo.mp4"><img alt="Demo video" src="https://img.shields.io/badge/demo%20video-2%3A55-2dd4bf?style=for-the-badge"></a>
+  <a href="https://youtu.be/SMQTJ3qNGR0"><img alt="Demo video on YouTube" src="https://img.shields.io/badge/demo%20video-YouTube%202%3A55-2dd4bf?style=for-the-badge"></a>
 </p>
 
 <table align="center">
@@ -32,8 +32,8 @@
       <sub>The real rule engine, compiled to WebAssembly. Load signed rules, send the exploit, watch it get refused.</sub>
     </td>
     <td align="center" width="50%">
-      <a href="docs/video/QSplintNX_demo.mp4"><img alt="Watch the demo video (2:55)" src="docs/img/video-thumb.jpg" width="440"></a><br>
-      <b><a href="docs/video/QSplintNX_demo.mp4">Demo video</a></b><br>
+      <a href="https://youtu.be/SMQTJ3qNGR0"><img alt="Watch the demo video on YouTube (2:55)" src="docs/img/video-thumb.jpg" width="440"></a><br>
+      <b><a href="https://youtu.be/SMQTJ3qNGR0">Demo video</a></b><br>
       <sub>2:55, narrated, recorded live on QNX 8.0 under QEMU.</sub>
     </td>
   </tr>
@@ -99,11 +99,13 @@ python3 -m http.server -d site 8000      # then open http://localhost:8000
 
 ## Demo video
 
-[`docs/video/QSplintNX_demo.mp4`](docs/video/QSplintNX_demo.mp4) is a 2:55
+The [demo video on YouTube](https://youtu.be/SMQTJ3qNGR0) is a 2:55
 narrated walkthrough (1080p, English, subtitles in
 [`QSplintNX_demo.en.srt`](docs/video/QSplintNX_demo.en.srt)). The terminal
 scenes are the QNX 8.0 console of a QEMU/KVM guest, recorded live from the image
 the codelab builds; the video shortens idle time but does not change the text.
+The file itself is also in the repository, as
+[`docs/video/QSplintNX_demo.mp4`](docs/video/QSplintNX_demo.mp4).
 
 | Time | Scene |
 | --- | --- |

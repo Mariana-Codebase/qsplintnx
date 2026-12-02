@@ -1,6 +1,7 @@
 # Demo video
 
-`QSplintNX_demo.mp4` is the submission video: 2:55, 1920x1080 at 30 fps, H.264
+`QSplintNX_demo.mp4` is the submission video, also on YouTube at
+<https://youtu.be/SMQTJ3qNGR0>: 2:55, 1920x1080 at 30 fps, H.264
 with AAC audio, narrated in English by the author. `QSplintNX_demo.en.srt` has
 the same subtitles that are burned into the picture, for players that want them
 as a separate track. The background music is original: `make_music.py`
