@@ -77,8 +77,11 @@ has the min/p50/p99 numbers and the caveats.
 
 The repository records real defects found during on-target validation, their
 fixes, and regression tests, rather than a demo tuned to pass. The portable core
-has seven C test suites plus the policy-generator tests, run under ASan/UBSan, and
-a parser fuzz target; CI runs them on every push.
+has eight C test suites plus the policy-generator tests, run under ASan/UBSan, and
+a parser fuzz target; CI runs them on every push. The QNX side has its own
+one-command pipeline, `tools/qnx-ci/qnx-ci.sh`, which builds with `qcc`, boots the
+image and runs a 21-step plan; its transcripts for a develop and a secure image
+are in `docs/ci/`.
 
 ## How to reproduce
 
@@ -86,12 +89,17 @@ a parser fuzz target; CI runs them on every push.
 walkthrough from an empty QNX SDP to the running demo. In short: generate the
 secpol policy with `tools/secpolgen`, build an image with `mkqnximage`, boot it,
 and run `demo/run_demo.sh` (and `run_shadow.sh`, `run_bench.sh`, `run_fail.sh`,
-`run_watchdog.sh`, and `run_stockdrv.sh` for the stock serial driver).
+`run_watchdog.sh`, and `run_stockdrv.sh` for the stock serial driver), or all of
+them at once with `tools/qnx-ci/qnx-ci.sh`.
 
 ## Honest limits and future work
 
-- `--secpol=secure` across the whole image is base-OS policy work beyond the
-  application; develop mode already enforces the project's own channel rules.
+- The `--secpol=secure` policy is derived from a recorded develop run of the
+  QEMU demo image; a product image needs the same derivation from its own
+  services.
+- Ruleset keys are a compiled-in keyring (rotation by a transitional build,
+  optional two-person signing); keeping keys in secure hardware and verified
+  boot for `splintd` itself are platform work.
 - Anti-rollback persistence uses an ordinary file; full replay resistance needs a
   hardware monotonic counter (RPMB, eFuses, a TPM NV counter).
 - Timing is characterized under emulation only; a WCET analysis and a physical

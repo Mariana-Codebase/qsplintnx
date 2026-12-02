@@ -69,7 +69,7 @@ verification on the target.
 The decision engine, rule parser, learn mode and signature verification are
 plain C11 with no QNX dependency, so you can build and test them on the host:
 
-    make test        # seven C test suites
+    make test        # eight C test suites
     make sanitize    # the same under AddressSanitizer and UBSan
     python3 -m unittest discover tools/secpolgen    # 36 policy-generator tests
 

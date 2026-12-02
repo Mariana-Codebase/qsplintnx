@@ -201,7 +201,7 @@ message is bounded by the size of the ruleset. The grammar is in
 Host (Linux or WSL2, no QNX needed):
 
 ```
-make test                                  # seven C test suites
+make test                                  # eight C test suites
 make sanitize                              # the same under ASan and UBSan
 python3 -m unittest discover tools/secpolgen
 ```
@@ -239,16 +239,24 @@ has a script that reproduces it and a recorded transcript.
 | The driver receives exactly the bytes `splintd` inspected | `fwdtest` through `splintd` | [forwarding integrity](docs/qemu-validation.md#forwarding-integrity-the-driver-gets-exactly-the-inspected-bytes) |
 | Same-path interposition with `_RESMGR_FLAG_BEFORE` | `./run_shadow.sh` | [interposition and forwarding](docs/qemu-validation.md#interposition-and-forwarding-spike-s1--s3) |
 | A stock QNX driver (`devc-ser8250`) protected without being touched; same pid throughout | `./run_stockdrv.sh` | [stock devc-ser8250](docs/qemu-validation.md#a-stock-qnx-driver-devc-ser8250-on-devser2) |
-| Tampered, unsigned and older rulesets refused; the version floor survives a restart | by hand, [codelab step 15](docs/CODELAB.md#15-try-to-break-the-integrity-checks-qnx-target) | [INTEGRITY.md](docs/INTEGRITY.md#on-target-behaviour) |
+| Tampered, unsigned and older rulesets refused; a two-signature `.sig` accepted; the version floor survives a restart | `tools/qnx-ci/qnx-ci.sh`, [codelab step 15](docs/CODELAB.md#15-try-to-break-the-integrity-checks-qnx-target) | [INTEGRITY.md](docs/INTEGRITY.md), [CI runs](docs/ci/README.md) |
+| Four threads sharing one open; a client blocked in `read()` does not stall other opens, and killing it frees the path | `conctest same`, `conctest hol` | [concurrency](docs/qemu-validation.md#concurrency-one-open-shared-by-threads-and-many-opens-of-one-path) |
+| All of the above on a `--secpol=secure` image, every process under its type | `tools/qnx-ci/qnx-ci.sh --secure` | [secure mode](docs/qemu-validation.md#develop-mode-and-secure-mode), [run](docs/ci/20261202-145ad98-secure/console.log) |
 | Relocated mode fails closed when `splintd` dies; shadow mode fails open | `SECPOL=1 ./run_fail.sh` | [AVAILABILITY.md](docs/AVAILABILITY.md) |
 | A hung `splintd` is detected and respawned | `SECPOL=1 ./run_watchdog.sh` | [AVAILABILITY.md](docs/AVAILABILITY.md#a-wedged-daemon-not-just-a-dead-one) |
 | Latency, idle and under a flood | `LOAD=1 ./run_bench.sh` | [latency](docs/qemu-validation.md#latency-measured-on-this-qemukvm-target) |
 
 ![The stock devc-ser8250 driver with and without splintd in front of it.](docs/img/stock-driver.png)
 
-On the host, CI runs the seven C suites, the same suites under ASan and UBSan,
-the 36 `secpolgen` tests, a shell syntax check and a 30-second fuzz run of the
-rule parser on every push.
+`tools/qnx-ci/qnx-ci.sh` runs every row of this table as one 21-step plan: it
+builds the QNX binaries with `qcc`, boots the image, checks each step's output and
+keeps the console transcript in [`docs/ci/`](docs/ci/README.md). The latest runs
+pass 21 of 21 on both the develop and the secure image. On the host, GitHub CI
+runs the eight C suites, the same suites under ASan and UBSan, the 36 `secpolgen`
+tests, a shell syntax check, a 30-second fuzz run of the rule parser, and a
+check that the WebAssembly build of the core decides exactly like the native one.
+GitHub's runners cannot run the licensed QNX SDP, which is why the QNX plan runs
+on a machine that has it.
 
 ## Performance
 
@@ -271,9 +279,12 @@ every allowed message waits on the driver.
 
 ## Integrity, availability and identity
 
-**Signed rulesets.** `splintd` activates a ruleset only with a valid Ed25519
-signature (`<rules>.sig`) from the key compiled into the binary, at startup, on
-`SIGHUP` and on `splintctl reload`. A ruleset can declare `version N`; once a
+**Signed rulesets.** `splintd` activates a ruleset only when its `<rules>.sig`
+carries valid Ed25519 signatures from enough keys of the keyring compiled into
+the binary (one by default, more for two-person signing), at startup, on `SIGHUP`
+and on `splintctl reload`. Keys rotate by shipping a keyring with the old and
+the new key for one release. The committed demo key is public, so a build that
+trusts it warns at every start and `make qnx PRODUCTION=1` refuses to compile. A ruleset can declare `version N`; once a
 version is active, an older or equal one is refused even when validly signed,
 and `--version-store` keeps that floor across restarts. Signing is offline with
 `tools/splint-sign`. Details and limits in [`docs/INTEGRITY.md`](docs/INTEGRITY.md).
@@ -293,9 +304,15 @@ This marks the binary; it is not a cryptographic proof of who built it.
 
 - Validated under QEMU/KVM only. Physical ARM64 hardware and a WCET analysis are
   next.
-- The demo image uses `--secpol=develop`, which enforces every rule the policy
-  defines. A full `--secpol=secure` image for the whole system is still open
-  ([why](docs/qemu-validation.md#develop-mode-versus-secure-mode)).
+- The secure-mode policy covers the QEMU demo image and was derived from a
+  recorded develop run; a product image needs the same derivation from its own
+  services ([how](docs/qemu-validation.md#develop-mode-and-secure-mode)).
+- The trust anchor is in software: public keys compiled into `splintd`, revoked
+  by rebuilding it. Keys held in secure hardware and a verified boot chain for
+  the `splintd` binary are platform work.
+- A write or devctl that the driver itself blocks on keeps its worker thread
+  until the driver answers; only reads on terminal devices are interrupted when
+  the client gives up.
 - Inspection is per message. Protocols whose meaning spans several messages, and
   data exchanged through shared memory, are out of scope.
 - Two resource managers protected so far: the demo `vendor_can` and the stock
@@ -320,6 +337,7 @@ demo/                 vulnerable driver, clients, signed rulesets, on-target scr
 tests/                unit tests, parser fuzzer and corpus
 docs/                 codelab, rule language, validation transcripts, design notes, demo video
 wasm/                 WebAssembly build of the core and the native-vs-wasm check
+tools/qnx-ci/         one-command QNX build, boot and on-target test plan
 site/                 interactive demo page (GitHub Pages)
 ```
 
@@ -332,6 +350,7 @@ site/                 interactive demo page (GitHub Pages)
 | [`docs/qemu-validation.md`](docs/qemu-validation.md) | On-target transcripts for every claim in this README |
 | [`docs/INTEGRITY.md`](docs/INTEGRITY.md) | Ruleset signing, anti-rollback, embedded identity |
 | [`docs/AVAILABILITY.md`](docs/AVAILABILITY.md) | Crash, hang and recovery behaviour |
+| [`docs/ci/`](docs/ci/README.md) | Transcripts of the full on-target test plan, develop and secure images |
 | [`docs/video/`](docs/video/README.md) | The demo video, its subtitles, and the raw QNX console recording behind it |
 | [`SUBMISSION.md`](SUBMISSION.md) | QNX Global Hackathon 2026 submission summary |
 | [`docs/PLAN.md`](docs/PLAN.md) | Original development plan and spikes |

@@ -20,3 +20,4 @@
 
 # The parser test corpus holds deliberate CRLF and odd bytes: keep it verbatim.
 tests/corpus/**  -text
+docs/ci/** -text

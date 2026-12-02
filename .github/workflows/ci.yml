@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Host CI for the portable core and tools. QNX binaries are not built here:
-# the QNX SDP is licensed and not available on GitHub runners.
+# the QNX SDP is licensed and not available on GitHub runners. The QNX build
+# and the on-target test plan run through tools/qnx-ci/qnx-ci.sh on a machine
+# with the SDP; its transcripts are in docs/ci/.
 name: ci
 
 on:
@@ -27,7 +29,7 @@ jobs:
       - name: Toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential clang
+          sudo apt-get install -y --no-install-recommends build-essential clang lld
           # libFuzzer and the sanitizer runtimes ship in libclang-rt-<major>-dev
           major="$(clang -dumpversion | cut -d. -f1)"
           sudo apt-get install -y --no-install-recommends "libclang-rt-${major}-dev" || true
@@ -51,7 +53,17 @@ jobs:
 
       - name: Shell syntax
         run: |
-          for f in tools/qemu/*.sh; do bash -n "$f" && echo "ok $f"; done
+          for f in tools/qemu/*.sh tools/qnx-ci/*.sh wasm/*.sh site/*.sh; do bash -n "$f" && echo "ok $f"; done
+          for f in demo/*.sh; do sh -n "$f" && echo "ok $f"; done
+
+      - name: WebAssembly core decides like the native build
+        run: wasm/build.sh /tmp/splint.wasm && cp /tmp/splint.wasm site/splint.wasm && wasm/check.sh
+
+      - name: QNX test plan parses (develop and secure)
+        run: |
+          python3 -m py_compile tools/qnx-ci/target.py tools/qnx-ci/secure-policy.py
+          QNXCI_SECURE=0 python3 -c "exec(open('tools/qnx-ci/plan.py').read()); print(len(PLAN), 'develop steps')"
+          QNXCI_SECURE=1 python3 -c "exec(open('tools/qnx-ci/plan.py').read()); print(len(PLAN), 'secure steps')"
 
       - name: Fuzz smoke (30 s)
         run: |

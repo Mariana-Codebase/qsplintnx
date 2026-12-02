@@ -1,0 +1,971 @@
+
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+System behaves poorly without PCID support.
+Support for LAPIC timer TSC-deadline mode detected.
+overriding mask for controller 2, vector_base 0
+syspage::hypinfo::flags=0x00000000
+---> Starting policy generator
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+ target=1 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Loading security policy
+---> Starting slogger2
+---> Starting PCI Services
+---> Starting fsgr
+# ---> Starting devb
+---> Mounting file systems
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+---> Mounting file systems
+
+ target=1 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Starting Networking
+---> Starting sshd
+---> Starting misc
+
+To exit QEMU, type <ctrl>a x
+
+[?7hProcess count:23
+Startup complete
+QNX noname 8.0.0 2024/12/01-16:49:11EST x86pc x86_64
+secpolgenerate: io-sock (pid:339982 uid:33 type:io_sock_t__run) failed to access /dev/usb/io-usb-otg
+secpolgenerate: io-sock (pid:339982 uid:33 type:io_sock_t__run) failed to access /dev/usb/io-usb-otg
+mkdir -p /data/p /data/q && mount -t dos /dev/hd1t6 /data/p; echo QNXCI-END-1
+QNXCI-END-1
+# cp /data/p/[a-z]* /data/q/ && cd /data/q && chmod 755 *; echo QNXCI-END-2
+QNXCI-END-2
+# export COLUMNS=200; uname -a; secpolctl -s 2>/dev/null || true; echo QNXCI-END-3
+QNX noname 8.0.0 2024/12/01-16:49:11EST x86pc x86_64
+QNXCI-END-3
+# ./splintd -s /dev/ser2 -r empty.rules -c /dev/splint/ctl & sleep 1; slay -f splintd; sleep 1; echo ok; echo QNXCI-END-4
+[1] 827394
+splintd: QSplintNX by MarianaCodebase; ruleset empty.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+ok
+QNXCI-END-4
+[1] + Done                 ./splintd -s /dev/ser2 -r empty.rules -c /dev/s
+# ./splintd -s /dev/ser2 -r empty.rules --min-signers 2; echo rc=$?; echo QNXCI-END-5
+splintd: --min-signers must be 1..1 (keyring minimum..keys)
+rc=1
+QNXCI-END-5
+# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_demo.sh; echo QNXCI-END-6
+
+=== 1. start the vendor driver on its private backend path ===
+vendor_can: pid=901142 serving /dev/.splint/vendor_can (filter table 64 bytes, guard-paged)
+
+=== 2. put splintd in front, empty ruleset ===
+crw-------  1 root root 0,   1 2026-12-02 03:36 /dev/splint/ctl
+crw-rw-rw-  1 root root 0,   1 2026-12-02 03:36 /dev/vendor_can
+
+=== 3. a normal client works through splintd ===
+can_client: connected to /dev/vendor_can (tx=0 rx=0 filters=0)
+can_client: sent=22 (+22/s) errors=0 last_errno=0 (none)
+can_client: sent=70 (+48/s) errors=0 last_errno=0 (none)
+can_client: done, sent=100 errors=0
+
+=== 4. unpatched: the malformed message crashes the driver ===
+TRIGGER: driver crashed
+(exploit exit: 2)
+
+=== 5. restart the driver and load the virtual patch, live ===
+splintctl: warning: /data/q/cve-demo-0042.rules: Permission denied (splintd may still be able to read it)
+OK: rules activated
+
+=== 6. patched: the same attack is blocked, traffic keeps flowing ===
+secpolgenerate: splintctl (pid:999446 type:splintctl_t) failed to use ability channel_connect:devb_t as root
+TRIGGER: blocked (errno=1, Operation not permitted)
+(exploit exit: 0)
+can_client: connected to /dev/vendor_can (tx=0 rx=0 filters=0)
+can_client: sent=31 (+31/s) errors=0 last_errno=0 (none)
+can_client: done, sent=50 errors=0
+
+=== 7. what splintd saw ===
+mode            enforce
+patches         1
+profiles        0
+open clients    0
+decided         166
+  allowed       165
+  blocked       1
+  rate limited  0
+  would block   0
+logged          1
+forward errors  6
+latency mean    122711 ns
+latency max     5201126 ns
+#1 30355242279 pid=1011734 client=exploit op=devctl dcmd=0x80400505 len=200 declared=200 BLOCK reason=patch rule=CVE-DEMO-0042 line=3 lat=1012ns path=/dev/vendor_can
+
+=== 8. secpol closes the bypass: the driver channel is unreachable directly ===
+# via splintd (allowed):
+TRIGGER: blocked (errno=1, Operation not permitted)
+(exit 0)
+# straight at the driver (denied by secpol):
+TRIGGER: cannot open /dev/.splint/vendor_can: Operation not permitted
+(exit 3)
+
+=== 9. the control channel is isolated: only splintctl may reach it ===
+# splintctl reaches the control node (allowed):
+secpolgenerate: exploit (pid:1073174 type:exploit_t) failed to use ability channel_connect:vendor_can_t as root
+(splintctl_t exit 0 -- expect 0)
+# a device client's type tries the control node (denied by secpol):
+splintctl: cannot open /dev/splint/ctl: Operation not permitted
+(exploit_t exit 1 -- expect non-zero)
+secpolgenerate: splintctl (pid:1097750 type:exploit_t) failed to use ability channel_connect:splint_ctl_t as root
+splintctl: cannot open /dev/splint/ctl: Operation not permitted
+(can_client_t reload exit 1 -- expect non-zero)
+
+=== done ===
+QNXCI-END-6
+# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; ./run_shadow.sh; echo QNXCI-END-7
+
+=== 1. driver on its ORIGINAL public path (no relocation) ===
+secpolgenerate: splintctl (pid:1110038 type:can_client_t) failed to use ability channel_connect:splint_ctl_t as root
+vendor_can: pid=1175574 serving /dev/vendor_can (filter table 64 bytes, guard-paged)
+crw-rw-rw-  1 root root 0,   1 2026-12-02 03:36 /dev/vendor_can
+
+=== 2. splintd shadows the SAME path (attached BEFORE the driver) ===
+splintd: QSplintNX by MarianaCodebase; ruleset empty.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+crw-------  1 root root 0,   1 2026-12-02 03:36 /dev/splint/ctl
+crw-rw-rw-  1 root root 0,   1 2026-12-02 03:36 /dev/vendor_can
+
+=== 3. a normal client reaches the driver through the shadow ===
+can_client: connected to /dev/vendor_can (tx=0 rx=0 filters=0)
+can_client: sent=38 (+38/s) errors=0 last_errno=0 (none)
+can_client: sent=85 (+47/s) errors=0 last_errno=0 (none)
+can_client: done, sent=100 errors=0
+
+=== 4. load the virtual patch live, then replay the attack ===
+OK: rules activated
+TRIGGER: blocked (errno=1, Operation not permitted)
+(exploit exit: 0 -- 0 means blocked)
+
+=== 5. traffic keeps flowing and the driver is still up ===
+can_client: connected to /dev/vendor_can (tx=100 rx=100 filters=8)
+can_client: sent=31 (+31/s) errors=0 last_errno=0 (none)
+can_client: done, sent=50 errors=0
+mode            enforce
+patches         1
+profiles        0
+open clients    0
+decided         159
+  allowed       158
+  blocked       1
+  rate limited  0
+  would block   0
+logged          1
+forward errors  0
+latency mean    122317 ns
+latency max     3416270 ns
+
+=== done ===
+QNXCI-END-7
+# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; ./fwdtest -p /dev/vendor_can; echo fwd_rc=$?; echo QNXCI-END-8
+[1] 1310722
+[2] 1323027
+splintd: QSplintNX by MarianaCodebase; ruleset empty.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+fwdtest: table head[0..8)=bbbbbbbbbbbbbbbb tail[8..64) nonzero=0
+fwdtest: first tail bytes: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+RESULT: PASS (forwarded message matches the inspected input)
+fwd_rc=0
+QNXCI-END-8
+# ./conctest same /dev/vendor_can 3000; echo QNXCI-END-9
+conctest same: 4 threads, one open of /dev/vendor_can, 3000 iterations each
+  15000 calls in 454 ms; errors send=0/0 read=0 status+seek=0
+  frames sent 6000, driver tx counter grew by 6000
+conctest same: PASS
+QNXCI-END-9
+# slay -f splintd vendor_can; sleep 1; echo stopped; echo QNXCI-END-10
+stopped
+QNXCI-END-10
+[2] + Done                 ./splintd -r empty.rules -m /dev/vendor_can=/de
+[1] - Terminated           ./vendor_can -p /dev/.splint/vendor_can > /dev/
+# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; ./run_stockdrv.sh; echo QNXCI-END-11
+
+=== 1. the protected driver is the stock one from the boot image ===
+     pid Arguments
+  188422 devc-ser8250 -e 
+-r-xr-xr-x  1 root root 77824 2026-11-20 18:16 /proc/boot/devc-ser8250
+crw-rw-rw-  1 25 25 3,   1 2026-12-02 03:36 /dev/ser1
+crw-rw-rw-  1 25 25 3,   2 2026-12-02 03:36 /dev/ser2
+driver pid: 188422 (started by the image, not by this script)
+
+=== 2. baseline, no splintd: the driver accepts line changes ===
+sertest: /dev/ser2, expecting line changes ALLOWED
+  dcmd TCGETATTR=0x404c7413 TCSETATTR=0x804c7414 SERCTL=0x80040314
+  [ok] tcgetattr reaches the driver
+        line speed before: 57600
+  [ok] write passes through to the UART
+  [ok] tcsetattr accepted by the driver
+        tcsetattr rc=0 errno=0 (none)
+        line speed after:  9600
+  [ok] driver applied the new speed
+  [ok] SERCTL (DTR) accepted by the driver
+        devctl SERCTL -> 0 (EOK)
+sertest: PASS
+
+=== 3. splintd shadows /dev/ser2 with a signed ruleset ===
+splintd: QSplintNX by MarianaCodebase; ruleset stock-ser2.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+
+=== 4. through splintd: data passes, line changes are refused ===
+sertest: /dev/ser2, expecting line changes BLOCKED
+  dcmd TCGETATTR=0x404c7413 TCSETATTR=0x804c7414 SERCTL=0x80040314
+  [ok] tcgetattr reaches the driver
+        line speed before: 57600
+  [ok] write passes through to the UART
+  [ok] tcsetattr refused with EPERM
+        tcsetattr rc=-1 errno=1 (Operation not permitted)
+        line speed after:  57600
+  [ok] driver state unchanged
+  [ok] SERCTL (DTR) refused with EPERM
+        devctl SERCTL -> 1 (Operation not permitted)
+sertest: PASS
+
+=== 5. the stock stty utility gets the same answer ===
+driver reports baud=57600
+after 'stty baud=9600': driver reports baud=57600
+
+=== 6. what splintd recorded ===
+mode            enforce
+patches         4
+profiles        0
+open clients    0
+decided         20
+  allowed       17
+  blocked       3
+  rate limited  0
+  would block   0
+logged          3
+forward errors  0
+latency mean    1403265 ns
+latency max     8689421 ns
+#1 47088450820 pid=1499157 client=sertest op=devctl dcmd=0x804c7414 len=76 declared=76 BLOCK reason=patch rule=SER2-LOCK-TCSANOW line=20 lat=861ns path=/dev/ser2
+#2 47103340325 pid=1499157 client=sertest op=devctl dcmd=0x80040314 len=4 declared=4 BLOCK reason=patch rule=SER2-LOCK-MODEM line=38 lat=1252ns path=/dev/ser2
+#3 47145914785 pid=1392642 client=sh op=devctl dcmd=0x804c7414 len=76 declared=76 BLOCK reason=patch rule=SER2-LOCK-TCSANOW line=20 lat=891ns path=/dev/ser2
+
+=== 7. the driver was never restarted ===
+driver pid before: 188422  now: 188422
+
+=== 8. remove the shadow: behaviour returns to baseline ===
+sertest: /dev/ser2, expecting line changes ALLOWED
+  dcmd TCGETATTR=0x404c7413 TCSETATTR=0x804c7414 SERCTL=0x80040314
+  [ok] tcgetattr reaches the driver
+        line speed before: 57600
+  [ok] write passes through to the UART
+  [ok] tcsetattr accepted by the driver
+        tcsetattr rc=0 errno=0 (none)
+        line speed after:  9600
+  [ok] driver applied the new speed
+  [ok] SERCTL (DTR) accepted by the driver
+        devctl SERCTL -> 0 (EOK)
+sertest: PASS
+
+=== done ===
+STOCKDRV_RC=0
+QNXCI-END-11
+# ./splintd -s /dev/ser2 -r stock-ser2.rules -c /dev/splint/ctl & sleep 1; ./conctest hol /dev/ser2; slay -f splintd; sleep 1; echo QNXCI-END-12
+[1] 1683458
+splintd: QSplintNX by MarianaCodebase; ruleset stock-ser2.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+  child 1699861: blocking in read() on /dev/ser2
+  second open: tcgetattr answered in 0.3 ms, write answered in 6.5 ms
+  blocked child reaped after SIGKILL
+  after the kill: tcgetattr answered in 0.0 ms
+conctest hol: PASS (independent open not blocked, path after kill ok)
+QNXCI-END-12
+[1] + Done                 ./splintd -s /dev/ser2 -r stock-ser2.rules -c /
+# rm -f ver.store; cp cve-demo-0042.rules tampered.rules; cp cve-demo-0042.rules.sig tampered.rules.sig; echo '# one extra line' >> tampered.rules; cp patch-v1.rules unsigned.rules; rm -f unsigned.rules.sig; echo prepared; echo QNXCI-END-13
+prepared
+QNXCI-END-13
+# ./splintd -s /dev/ser2 -r patch-v2.rules -c /dev/splint/ctl --version-store /data/q/ver.store & sleep 1; echo up; echo QNXCI-END-14
+[1] 1769474
+splintd: QSplintNX by MarianaCodebase; ruleset patch-v2.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+up
+QNXCI-END-14
+# ./splintctl reload /data/q/tampered.rules; echo QNXCI-END-15
+error at line 0 col 0: signature check failed for /data/q/tampered.rules (wrong key or tampered)
+reload not applied; the previous ruleset is still active
+QNXCI-END-15
+# ./splintctl reload /data/q/unsigned.rules; echo QNXCI-END-16
+error at line 0 col 0: unsigned ruleset /data/q/unsigned.rules.sig; sign it with splint-sign
+reload not applied; the previous ruleset is still active
+QNXCI-END-16
+# ./splintctl reload /data/q/patch-v1.rules; echo QNXCI-END-17
+error at line 0 col 0: rollback refused: version 1 is not newer than active 2
+reload not applied; the previous ruleset is still active
+QNXCI-END-17
+# ./splintctl reload /data/q/patch-v3.rules; echo QNXCI-END-18
+OK: rules activated
+QNXCI-END-18
+# ls -l cosigned.rules.sig; ./splintctl reload /data/q/cosigned.rules; echo QNXCI-END-19
+-rwxr-xr-x  1 root root 128 2026-12-02 03:36 cosigned.rules.sig
+OK: rules activated
+QNXCI-END-19
+# cat ver.store; slay -f splintd; sleep 1; echo QNXCI-END-20
+4
+QNXCI-END-20
+[1] + Done                 ./splintd -s /dev/ser2 -r patch-v2.rules -c /de
+# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; N=100000 ./run_bench.sh; echo QNXCI-END-21
+
+=== start driver (relocated) and splintd, empty ruleset ===
+crw-rw-rw-  1 root root 0,   1 2026-12-02 03:36 /dev/vendor_can
+
+=== measure per-message latency (n=100000, SCHED_FIFO prio=20) ===
+# cycles_per_sec=3194144868 n=100000 warmup=2000 policy=SCHED_FIFO prio=20
+path,op,n,errors,min_ns,p50_ns,p99_ns,max_ns
+/dev/.splint/vendor_can,get_status,100000,0,2773,3567,154192,3477061
+/dev/.splint/vendor_can,set_filter,100000,0,2773,3486,103720,5826611
+/dev/vendor_can,get_status,100000,0,6470,34523,179218,5388912
+/dev/vendor_can,set_filter,100000,0,6590,34573,179488,2703013
+
+# per-path percentile difference (public - backend), ns
+# get_status dmin +3697  dp50 +30956  dp99 +25026  dmax +1911851
+# set_filter dmin +3817  dp50 +31087  dp99 +75768  dmax -3123598
+
+=== done ===
+QNXCI-END-21
+# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_fail.sh; echo QNXCI-END-22
+
+=== A. relocated mode: crash fails CLOSED ===
+# client works through splintd:
+can_client: done, sent=10 errors=0
+# killing splintd (pid 2002968)
+# public node after crash:
+ls: /dev/vendor_can: No such file or directory
+# client on the public node:
+can_client: open(/dev/vendor_can): No such file or directory
+# client reaching the driver directly (secpol, in the kernel, still denies it):
+can_client: open(/dev/.splint/vendor_can): Operation not permitted
+# driver process still alive, just unreachable:
+vendor_can        
+# restart splintd -> availability restored, driver state intact:
+secpolgenerate: can_client (pid:2129944 type:can_client_t) failed to use ability channel_connect:vendor_can_t as root
+can_client: done, sent=10 errors=0
+
+=== C. supervised: the crash becomes a short gap ===
+# supervised splintd pid=2281496; node up:
+/dev/vendor_can
+# killed; waiting for respawn...
+# node back, new pid=2363415:
+crw-rw-rw-  1 root root 0,   1 2026-12-02 03:37 /dev/vendor_can
+can_client: done, sent=10 errors=0
+
+=== B. shadow mode: crash fails OPEN (re-exposes the driver) ===
+# patch loaded; attack blocked while splintd is up:
+TRIGGER: blocked (errno=1, Operation not permitted)
+# killing splintd (pid 2510871)
+# public node still present (the driver's own attach):
+crw-rw-rw-  1 root root 0,   1 2026-12-02 03:37 /dev/vendor_can
+# the same attack now reaches the driver directly:
+TRIGGER: driver crashed
+
+=== done ===
+QNXCI-END-22
+# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_watchdog.sh; echo QNXCI-END-23
+
+=== 1. driver + supervised splintd + liveness watchdog ===
+splintd pid=2732058; control channel answers:
+  ping OK
+
+=== 2. wedge splintd (SIGSTOP): alive but not answering ===
+sent SIGSTOP to 2732058; a ping now hangs (watchdog will time it out)
+
+=== 3. watchdog detects the stall and forces a respawn ===
+--- watchdog log ---
+[watchdog] missed ping 1/2
+[watchdog] missed ping 2/2
+[watchdog] splintd (2732058) unresponsive; forcing respawn
+new splintd pid=2662419 (was 2732058)
+
+=== 4. recovered: control channel answers again ===
+  ping OK
+crw-rw-rw-  1 root root 0,   1 2026-12-02 03:37 /dev/vendor_can
+
+=== done ===
+QNXCI-END-23
+# echo '--- policy'; cat /dev/secpolgenerate/policy; echo '--- errors'; cat /dev/secpolgenerate/errors; echo '--- end'; echo QNXCI-END-24
+--- policy
+# This represents policy updates for policy id 94f94cc3.  It contains the rules
+# representing the result of actions that would have failed with the existing
+# policy.
+
+# There have been one or more uses of secpol_resmgr_attach() that can have
+# permissions set for them in the policy. See the mount_point entries at
+# the end.
+
+type console_t;
+type devb_t;
+type devb_t__run;
+type devc_pty_t;
+type devc_pty_t__run;
+type devc_t;
+type devc_t__run;
+type dhcpcd_t;
+type dumper_t;
+type dumper_t__run;
+type fsevmgr_t;
+type fsevmgr_t__run;
+type io_sock_t;
+type io_sock_t__run;
+type io_usb_t;
+type mqueue_t;
+type mqueue_t__run;
+type pci_server_t;
+type pipe_t;
+type pipe_t__run;
+type qconn_t;
+type random_t;
+type random_t__run;
+type slogger_t;
+type slogger_t__run;
+type sshd_t;
+
+ability iofunc/dup allow { root };
+ability vfs/mount-blk allow { root };
+ability vfs/pregrow allow { root };
+ability vfs/relearn allow { root };
+ability vfs/stats-clear allow { root };
+ability vfs/fs-control allow { root };
+ability network/privport allow { root };
+ability network/rawsocket allow { root };
+ability network/reuseport allow { root };
+ability network/ipsec allow { root };
+ability network/admin allow { root };
+ability network/jailroot allow { root nonroot };
+
+# === Rules for type can_client_t ============
+allow can_client_t self:ability {
+    channel_connect:splint_data_t
+};
+
+# === Rules for type console_t ============
+allow_attach console_t {
+    /dev/ser2
+    /dev/splint/ctl
+    /dev/vendor_can
+    /dev/.splint/vendor_can
+};
+allow console_t self:ability {
+    pathspace
+    spawn
+    fork
+    prot_exec
+    pgrp
+    map_fixed
+    public_channel
+    xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,47-48
+    channel_connect:splint_data_t,splint_ctl_t,console_t,devc_t,devb_t,pipe_t,io_sock_t
+    settypeid:splintd_t,splintctl_t,vendor_can_t,can_client_t,exploit_t
+    vfs/mount-blk
+};
+
+# === Rules for type default ============
+allow_link default {
+    /proc/boot/libsecpol.so.1
+};
+
+# === Rules for type devb_t ============
+allow_attach devb_t {
+    mount:/
+    /dev/hd0
+    /dev/hd0t177
+    /dev/hd0t178
+    /dev/hd0t179
+    /dev/hd1
+    /dev/hd1t6
+    /boot
+    /data
+    /system
+    /data/p
+};
+allow devb_t self:ability {
+    nonroot
+    pathspace
+    rsrcdbmgr
+    prot_exec
+    map_fixed
+};
+allow devb_t self:ability {
+    setuid:20
+    setgid:20
+    mem_lock
+    interrupt:14-15
+    io:1
+    priority:0-253
+    public_channel
+    channel_connect:slogger_t,pci_server_t,fsevmgr_t
+    settypeid:devb_t__run
+};
+derive_type devb_t run devb_t__run;
+
+# === Rules for type devb_t__run ============
+allow_attach devb_t__run {
+    /boot
+    /data
+    /system
+    /data/p
+};
+allow devb_t__run self:ability {
+    nonroot
+    pathspace
+    rsrcdbmgr
+    prot_exec
+    map_fixed
+};
+allow devb_t__run self:ability {
+    setuid:20
+    setgid:20
+};
+
+# === Rules for type devc_pty_t ============
+allow_attach devc_pty_t {
+    /dev/ttyp0
+    /dev/ptyp0
+    /dev/ttyp1
+    /dev/ptyp1
+    /dev/ttyp2
+    /dev/ptyp2
+    /dev/ttyp3
+    /dev/ptyp3
+    /dev/ttyp4
+    /dev/ptyp4
+    /dev/ttyp5
+    /dev/ptyp5
+    /dev/ttyp6
+    /dev/ptyp6
+    /dev/ttyp7
+    /dev/ptyp7
+};
+allow devc_pty_t self:ability {
+    nonroot
+    setuid:37
+    setgid:37
+    pathspace
+    rsrcdbmgr
+    prot_exec
+    map_fixed
+    public_channel
+    settypeid:devc_pty_t__run
+};
+allow devc_pty_t {
+    slogger_t
+}:channel connect;
+derive_type devc_pty_t run devc_pty_t__run;
+
+# === Rules for type devc_t ============
+allow_attach devc_t {
+    /dev/ser1
+    /dev/ser2
+};
+allow devc_t self:ability {
+    nonroot
+    pathspace
+    rsrcdbmgr
+    session
+    prot_exec
+    interrupt:3-4
+    io:0
+    priority:0-253
+    map_fixed
+    public_channel
+    settypeid:devc_t__run
+};
+derive_type devc_t run devc_t__run;
+
+# === Rules for type devc_t__run ============
+allow devc_t__run self:ability {
+    nonroot
+    session
+};
+
+# === Rules for type dhcpcd_t ============
+allow dhcpcd_t self:ability {
+    nonroot
+    spawn
+    fork
+    prot_exec
+    pgrp
+    map_fixed
+    network/privport
+    network/rawsocket
+    network/admin
+    network/jailroot
+};
+allow dhcpcd_t self:ability {
+    setuid:38
+    channel_connect:io_sock_t
+};
+allow dhcpcd_t {
+    slogger_t
+    devb_t
+    random_t
+    pipe_t
+    io_sock_t
+}:channel connect;
+
+# === Rules for type dumper_t ============
+allow_attach dumper_t {
+    dumper+:/proc/dumper
+};
+allow dumper_t self:ability {
+    nonroot
+    pathspace
+    mem_lock
+    prot_exec
+    map_fixed
+    public_channel
+    settypeid:dumper_t__run
+    xprocess_mem_read:0
+};
+allow dumper_t {
+    slogger_t
+    devb_t
+}:channel connect;
+derive_type dumper_t run dumper_t__run;
+
+# === Rules for type dumper_t__run ============
+allow dumper_t__run self:ability {
+    nonroot
+    xprocess_mem_read:0
+};
+allow dumper_t__run {
+    devb_t
+}:channel connect;
+
+# === Rules for type exploit_t ============
+allow exploit_t self:ability {
+    channel_connect:splint_data_t
+};
+
+# === Rules for type fsevmgr_t ============
+allow_attach fsevmgr_t {
+    /dev/fsmgr
+    /dev/fsnotify
+};
+allow fsevmgr_t self:ability {
+    nonroot
+    pathspace
+    prot_exec
+    map_fixed
+    public_channel
+    settypeid:fsevmgr_t__run
+};
+allow fsevmgr_t {
+    slogger_t
+    devb_t
+}:channel connect;
+derive_type fsevmgr_t run fsevmgr_t__run;
+
+# === Rules for type fsevmgr_t__run ============
+allow fsevmgr_t__run {
+    devb_t
+}:channel connect;
+
+# === Rules for type io_sock_t ============
+allow_attach io_sock_t {
+    socket+:/dev/socket/1
+    socket+:/dev/socket/2
+    socket+:/dev/socket/28
+    socket+:/dev/socket/17
+    socket+:/dev/socket/27
+    /dev/tun
+    /dev/tap
+    /dev/vmnet
+    mount:/
+    /dev/io-sock
+    /dev/bpf
+    /dev/netmap
+    /dev/pfil
+    /dev/pf
+    socket+:/var/run/dhcpcd/sock
+    socket+:/var/run/dhcpcd/unpriv.sock
+};
+allow io_sock_t self:ability {
+    nonroot
+    getid
+    pathspace
+    rlimit:14
+    mem_phys:4273541120-4273545215
+    mem_lock
+    prot_exec
+    interrupt:256-258
+    io:0
+    priority:0-253
+    map_fixed
+    public_channel
+    able_create
+    xprocess_query:33
+    settypeid:io_sock_t__run
+};
+allow io_sock_t {
+    slogger_t
+    pci_server_t
+    devb_t
+    random_t
+    io_usb_t
+}:channel connect;
+derive_type io_sock_t run io_sock_t__run;
+
+# === Rules for type io_sock_t__run ============
+allow_attach io_sock_t__run {
+    socket+:/var/run/dhcpcd/sock
+    socket+:/var/run/dhcpcd/unpriv.sock
+};
+allow io_sock_t__run self:ability {
+    nonroot
+    getid
+    pathspace
+};
+allow io_sock_t__run {
+    devb_t
+    io_usb_t
+}:channel connect;
+
+# === Rules for type io_usb_t ============
+allow_attach io_usb_t {
+    mount+:/dev/usb/io-usb-otg
+    mount+:/dev/usb/ctrl
+    mount+:/dev/usb/devu-uhci.so
+    mount+:/dev/usb/devu-hcd-ehci.so
+    mount+:/dev/usb/devu-hcd-xhci.so
+};
+allow io_usb_t self:ability {
+    nonroot
+    pathspace
+    prot_exec
+    io:0
+    priority:0-253
+    map_fixed
+    public_channel
+    xprocess_query:44
+    xprocess_mem_read:33
+};
+allow io_usb_t {
+    slogger_t
+    devb_t
+}:channel connect;
+
+# === Rules for type mqueue_t ============
+allow_attach mqueue_t {
+    mqueue:/
+    /dev/mqueue
+};
+allow mqueue_t self:ability {
+    nonroot
+    pathspace
+    confset:19-20,32
+    prot_exec
+    map_fixed
+    public_channel
+    settypeid:mqueue_t__run
+};
+derive_type mqueue_t run mqueue_t__run;
+
+# === Rules for type pci_server_t ============
+allow_attach pci_server_t {
+    all+:/dev/pci/server_id_1
+};
+allow pci_server_t self:ability {
+    nonroot
+    pathspace
+    rsrcdbmgr
+    mem_phys:0-4095,2147483648-2147487743,3758096384-3758100479,4026531840-4026535935,4273541120-4273545215
+    mem_peer:33
+    mem_lock
+    prot_exec
+    io:0
+    map_fixed
+    public_channel
+    xprocess_query:34
+};
+allow pci_server_t {
+    slogger_t
+}:channel connect;
+
+# === Rules for type pipe_t ============
+allow_attach pipe_t {
+    pipe:/
+    /dev/pipe
+};
+allow pipe_t self:ability {
+    nonroot
+    pathspace
+    prot_exec
+    map_fixed
+    public_channel
+    settypeid:pipe_t__run
+};
+derive_type pipe_t run pipe_t__run;
+
+# === Rules for type qconn_t ============
+allow_attach qconn_t {
+    /dev/profiler
+};
+allow qconn_t self:ability {
+    nonroot
+    pathspace
+    prot_exec
+    map_fixed
+    public_channel
+    xprocess_debug:29
+    xprocess_mem_read:29
+    network/jailroot
+};
+allow qconn_t {
+    devb_t
+    io_sock_t
+}:channel connect;
+
+# === Rules for type random_t ============
+allow_attach random_t {
+    /dev/random
+    /dev/urandom
+};
+allow random_t self:ability {
+    nonroot
+    srandom
+    settypeid:random_t__run
+};
+allow random_t self:ability {
+    setuid:22
+    setgid:22
+    pathspace
+    mem_lock
+    prot_exec
+    map_fixed
+    public_channel
+    channel_connect:slogger_t
+};
+allow random_t {
+    devb_t
+}:channel connect;
+derive_type random_t run random_t__run;
+
+# === Rules for type random_t__run ============
+allow random_t__run self:ability {
+    nonroot
+    srandom
+};
+
+# === Rules for type slogger_t ============
+allow_attach slogger_t {
+    /dev/slog
+    /dev/slog2/notify
+    /dev/slog2/stdout
+    /dev/slog2/stderr
+    /dev/console
+};
+allow slogger_t self:ability {
+    nonroot
+    pathspace
+    prot_exec
+    map_fixed
+    public_channel
+    xprocess_query:0,37-38,44,47
+    settypeid:slogger_t__run
+};
+allow slogger_t {
+    random_t
+}:channel connect;
+derive_type slogger_t run slogger_t__run;
+
+# === Rules for type slogger_t__run ============
+allow slogger_t__run self:ability {
+    nonroot
+    xprocess_query:0,37-38,44,47
+};
+allow slogger_t__run {
+    random_t
+}:channel connect;
+
+# === Rules for type splintctl_t ============
+allow splintctl_t self:ability {
+    channel_connect:splint_ctl_t
+};
+
+# === Rules for type splintd_t ============
+allow splintd_t self:ability {
+    channel_connect:vendor_can_t
+};
+
+# === Rules for type sshd_t ============
+allow sshd_t self:ability {
+    nonroot
+    fork
+    prot_exec
+    pgrp
+    map_fixed
+    network/privport
+    network/jailroot
+};
+allow sshd_t {
+    slogger_t
+    devb_t
+    random_t
+    io_sock_t
+}:channel connect;
+
+# === Mount point permission rules ============
+# These represent uses of secpol_resmgr_attach(). By using mount_point
+# rules you can set the permissions used for these mount points.
+# mount_point ... /dev/pci/server_id_1;
+# mount_point ... /dev/ser1;
+# mount_point ... /dev/ser2;
+# mount_point ... /dev/fsmgr;
+# mount_point ... /dev/fsnotify;
+# mount_point ... /dev/random;
+# mount_point ... /dev/socket/1;
+# mount_point ... /dev/socket/2;
+# mount_point ... /dev/socket/28;
+# mount_point ... /dev/socket/17;
+# mount_point ... /dev/socket/27;
+# mount_point ... /dev/tun;
+# mount_point ... /dev/tap;
+# mount_point ... /dev/vmnet;
+# mount_point ... /;
+# mount_point ... /dev/io-sock/;
+# mount_point ... /dev/bpf;
+# mount_point ... /dev/netmap;
+# mount_point ... /dev/pfil;
+# mount_point ... /dev/pf;
+# mount_point ... /dev/splint/ctl;
+# mount_point ... /dev/vendor_can;
+--- errors
+# This file represents errors that have been encountered.  These errors might be
+# expected.  Alternatively, some of these rules might need to be added to the
+# security policy.
+
+2026-12-02 03:36:00 io-sock (pid:339982 uid:33 type:io_sock_t__run) failed to access /dev/usb/io-usb-otg
+2026-12-02 03:36:00 io-sock (pid:339982 uid:33 type:io_sock_t__run) failed to access /dev/usb/io-usb-otg
+2026-12-02 03:36:17 splintctl (pid:999446 type:splintctl_t) failed to use ability channel_connect:devb_t as root
+2026-12-02 03:36:18 exploit (pid:1073174 type:exploit_t) failed to use ability channel_connect:vendor_can_t as root
+2026-12-02 03:36:18 splintctl (pid:1097750 type:exploit_t) failed to use ability channel_connect:splint_ctl_t as root
+2026-12-02 03:36:20 splintctl (pid:1110038 type:can_client_t) failed to use ability channel_connect:splint_ctl_t as root
+2026-12-02 03:37:02 can_client (pid:2129944 type:can_client_t) failed to use ability channel_connect:vendor_can_t as root
+
+# === Rules for type can_client_t ============
+allow can_client_t self:ability {
+    channel_connect:splint_ctl_t,vendor_can_t
+};
+
+# === Rules for type exploit_t ============
+allow exploit_t self:ability {
+    channel_connect:splint_ctl_t,vendor_can_t
+};
+
+# === Rules for type splintctl_t ============
+allow splintctl_t self:ability {
+    channel_connect:devb_t
+};
+
+--- end
+QNXCI-END-24
+# QEMU: Terminated
+

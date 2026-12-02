@@ -217,41 +217,79 @@ otherwise drive the daemon it sits behind: the control interface is reachable
 only by the control client's type. A reload that is refused this way leaves the
 active ruleset in place; `splintctl` reports the failure and exits non-zero.
 
-## Develop mode versus secure mode
+## Develop mode and secure mode
 
-These runs use `--secpol=develop`. That is worth stating precisely, because
-develop mode is not "logging only". It *enforces* every action a defined rule
-covers and denies it when no rule allows it; it only permits, and logs, actions
-that fall entirely outside the policy. The QSplintNX rules name the driver
-channel, the data channel and the control channel explicitly, so every denial
-shown above is a real `Operation not permitted` returned by the kernel, not a
-develop-mode courtesy. The `secpolgenerate:` lines are the log of that
+The runs above use `--secpol=develop`. Develop mode is not "logging only": it
+*enforces* every action a defined rule covers and denies it when no rule allows
+it, and only permits (and logs) actions that fall entirely outside the policy.
+The QSplintNX rules name the driver channel, the data channel and the control
+channel explicitly, so every denial shown above is a real `Operation not
+permitted` from the kernel. The `secpolgenerate:` lines are the log of that
 enforcement.
 
-A full `--secpol=secure` image, which denies uncovered actions across the whole
-system, is additional work and mostly concerns the base OS rather than QSplintNX.
-Exercising the demo in develop mode leaves two kinds of event in the log. One is
-base-system noise unrelated to this project, for example `io-sock ... failed to
-access /dev/usb/io-usb-otg`. The other is the one app grant the fragment does not
-yet carry: `splintctl ... channel_connect:devb_t`, needed for `splintctl` (and
-`splintd` at startup) to read a ruleset file off the filesystem. The intended
-denials, a device client reaching the driver or the control channel, must stay
-denied and are not grants to add. Converting to a clean secure boot also means
-reconciling the custom type ids with the base `pma` type table, which
-`secpolgenerate` currently reports as out of range; that is the open task for a
-secure-mode image.
+A `--secpol=secure` image also denies everything the policy does not cover,
+across the whole system, so it needs rules for every base service as well. The
+policy for it, `demo/secpol/qsplint-secure.secpol`, is built in three steps:
 
-That missing grant showed up once in practice. During a recorded run on
-1 December 2026, `splintctl reload ./cve-demo-0042.rules` failed with
-`splintctl: getcwd: Operation not permitted`, logged as `splintctl ...
-type:splintctl_t ... channel_connect:devb_t`: to turn the relative path into an
-absolute one, `splintctl` calls `getcwd()`, which needs to reach the filesystem
-that the policy does not let `splintctl_t` connect to. The patch was not loaded,
-so the next step's exploit crashed the driver again. The same script passed in
-eight other runs on that image, so the failure is intermittent, and its cause
-is the gap described above. The demo scripts now resolve `BIN` to an absolute
-path, so `splintctl` never needs `getcwd()`; granting the filesystem connect is
-still part of the secure-mode work.
+1. `tools/qnx-ci/qnx-ci.sh` runs the full test plan on the develop image and, as
+   its last step, prints `/dev/secpolgenerate/policy`: the rules secpolgenerate
+   recorded for everything develop mode let through. The transcript is kept in
+   [`docs/ci/20261202-48cdbcf-develop/`](ci/20261202-48cdbcf-develop/console.log).
+2. `tools/qnx-ci/secure-policy.py` takes those rules as the base and edits them.
+   The console shell (`console_t`) loses the QSplintNX paths and channels it
+   picked up because some plan steps start processes untyped, so in the secure
+   image an untyped shell can neither attach `/dev/vendor_can` nor reach
+   `splintd`'s channels. Rules for the QSplintNX types are dropped from the base
+   and come from secpolgen. Two grants the runs showed missing are added:
+   `splintctl_t` and `splintd_t` connect to the filesystem (`devb_t`) to read
+   rules files, `.sig` files and the version store. The intended denials (a
+   client type reaching the driver or the control channel) stay denied.
+3. secpolgen appends the QSplintNX rules for `tools/secpolgen/secure.json`,
+   which adds the stock serial driver as a shadow-mode mapping with its own
+   client type, `ser_client_t`, and checks that the base does not reopen a
+   bypass. `mkqnximage --secpol=secure --policy=...` compiles it with no errors.
+
+The policy compiler wants each type declared before its first use, and the
+generated base names QSplintNX types (the console may start them), so the
+script declares those types at the top. The result compiles with no errors and
+one harmless warning (the serial driver's `allow_attach` for `/dev/ser2` appears
+in both the base and the fragment), and the image boots.
+
+The same test plan then runs on the secure image, with every QSplintNX process
+started under its type (`on -T`). All 21 checks pass:
+[`docs/ci/20261202-145ad98-secure/`](ci/20261202-145ad98-secure/console.log).
+The ones specific to secure mode:
+
+    # ls /dev/secpolgenerate
+    ls: /dev/secpolgenerate: No such file or directory      <- no policy generation
+    # ./can_client -p /dev/vendor_can -n 1                  <- the untyped shell
+    can_client: open(/dev/vendor_can): Operation not permitted
+    # ./can_client -p /dev/.splint/vendor_can -n 1
+    can_client: open(/dev/.splint/vendor_can): Operation not permitted
+
+and the stock-driver check, where the clients of `/dev/ser2` run as
+`ser_client_t`:
+
+    [ok] tcsetattr refused with EPERM
+    [ok] SERCTL (DTR) refused with EPERM
+    STOCKDRV_RC=0
+
+Two scenarios change shape on the secure image. `run_shadow.sh` puts the vendor
+driver on its public path, which the secure policy (relocated mapping for that
+driver) does not allow, so shadow mode is covered there by the stock serial
+driver instead. And `stty < /dev/ser2` is skipped under `SECPOL=1`, because the
+shell, not `stty`, opens the port; `sertest` makes the same `tcsetattr()` call
+as `ser_client_t`. The console shell keeps its own connection to the serial
+driver (it owns the console on `/dev/ser1`), so the policy protects the clients
+that run as `ser_client_t`, not an administrator at the console.
+
+The getcwd failure seen once before the secure work explains why the grant
+matters. During a recorded run on 1 December 2026, `splintctl reload
+./cve-demo-0042.rules` failed with `splintctl: getcwd: Operation not permitted`,
+logged as `splintctl ... type:splintctl_t ... channel_connect:devb_t`: resolving
+the relative path needs the filesystem, which the fragment did not let
+`splintctl_t` reach. The demo scripts now pass absolute paths, and the secure
+policy grants the connect.
 
 ## Concurrency: the learn-table reload race is gone
 
@@ -276,6 +314,64 @@ traffic:
       allow devctl 0x0505 client "can_client" maxlen 40
       rate 48 per s client "can_client"
     }
+
+## Concurrency: one open shared by threads, and many opens of one path
+
+A review asked whether two `splintd` worker threads could touch the same open at
+once: the backend descriptor and the file offset live in the per-open OCB, and
+the handlers keep no lock of their own. The QNX resource-manager library calls
+the `lock_ocb` function before every I/O handler and `unlock_ocb` after it, and
+the default (`iofunc_lock_ocb_default`) locks the attribute structure, so calls
+on one OCB were already serialised. But one attribute serves every open of a
+path, so the same lock also serialised every open of the path against every
+other, and a handler held it while it waited on the driver. On `/dev/ser2` that
+was visible: a client blocked in `read()` with no data arriving held the lock,
+and a second, unrelated open of `/dev/ser2` could not get `tcgetattr()`
+answered. Killing the blocked reader did not help, because the worker was still
+inside `read()` on the driver. `demo/clients/conctest hol` showed it on the
+target before the change; the step never returned and the plan stopped it.
+
+`splintd` now uses the two-level locking the QNX documentation describes for
+this case ("Locking in the resource manager", Getting Started with QNX):
+
+* `lock_ocb` takes a recursive mutex in the OCB and then the attribute lock,
+  `unlock_ocb` releases them in the other order;
+* around each call into the driver (read, write, devctl) the handler releases
+  the attribute lock and keeps the OCB lock, then takes the attribute back
+  before it returns, so other opens of the path proceed while one waits, and
+  calls on the same open stay serialised;
+* `io_open` takes the attribute lock around `iofunc_open_default`, so the open
+  counts change atomically with `close_ocb`'s;
+* on a terminal backend (`isatty`), a read with no data waits in 200 ms slices
+  and checks `MsgInfo()` between them; when the client asks to be unblocked
+  (`_NTO_MI_UNBLOCK_REQ`) or is gone, `splintd` answers `EINTR` and frees the
+  worker. Other backends keep the single plain read.
+
+`conctest same` shares one open of `/dev/vendor_can` between four threads (two
+sending frames, one reading, one polling status and seeking), 3000 iterations
+each:
+
+    15000 calls in 454 ms; errors send=0/0 read=0 status+seek=0
+    frames sent 6000, driver tx counter grew by 6000
+    conctest same: PASS
+
+`conctest hol` blocks one child in `read()` on `/dev/ser2`, uses a second open
+meanwhile, kills the child, and uses the path again:
+
+    child 1699861: blocking in read() on /dev/ser2
+    second open: tcgetattr answered in 0.3 ms, write answered in 6.5 ms
+    blocked child reaped after SIGKILL
+    after the kill: tcgetattr answered in 0.0 ms
+    conctest hol: PASS (independent open not blocked, path after kill ok)
+
+Both pass on the develop and the secure image
+([`docs/ci/20261202-145ad98-develop/`](ci/20261202-145ad98-develop/console.log),
+[`docs/ci/20261202-145ad98-secure/`](ci/20261202-145ad98-secure/console.log)).
+The latency benchmark in the develop run shows no cost from the change: the
+median added latency through `splintd` is +31 µs for both calls, against +37 µs
+in the measurement above. A write or devctl the driver itself blocks on (`tcdrain`, a full
+transmit buffer) still keeps its worker until the driver answers; other opens are
+not held up by it.
 
 ## A stock QNX driver: devc-ser8250 on /dev/ser2
 
@@ -359,8 +455,6 @@ S2 bypass check at step 8 and the control-channel isolation check at step 9 when
 UART on the QEMU command line. The transcripts in this document are their
 output on the target.
 
-Notes from this develop-mode run, to tighten in a full `--secpol=secure` policy:
-`secpolgenerate` logged two uncovered accesses that develop mode allowed and a
-secure policy must grant explicitly: `splintctl_t` reading the rules file on the
-data filesystem (`channel_connect:devb_t`), and `splintd` reading
-`/proc/<pid>/exefile` for client names. Neither affects the bypass result above.
+`tools/qnx-ci/qnx-ci.sh` runs all of the above, and the integrity, concurrency
+and fail-over checks, as one plan on a booted image and keeps the transcript; see
+[`docs/ci/README.md`](ci/README.md).
