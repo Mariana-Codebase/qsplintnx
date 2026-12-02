@@ -86,14 +86,19 @@ static int vcan_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *oc
     size_t in_len = src > sizeof(msg->i) ? src - sizeof(msg->i) : 0;
     int    nbytes = 0;
 
-    switch (msg->i.dcmd) {
-    case VCAN_DCMD_GET_STATUS: {
+    /* Like many drivers, this one dispatches on the command number (class and
+     * command, the low 16 bits) and ignores the size field the client put in
+     * the code. That is ordinary, and it is why splintd must forward exactly
+     * the bytes it inspected: a size field the rules never look at could
+     * otherwise decide how much the driver receives. */
+    switch (msg->i.dcmd & 0xFFFF) {
+    case VCAN_SHORT_GET_STATUS: {
         S.status.filters = S.ring_count ? S.status.filters : S.status.filters;
         memcpy(data, &S.status, sizeof S.status);
         nbytes = sizeof S.status;
         break;
     }
-    case VCAN_DCMD_SEND_FRAME: {
+    case VCAN_SHORT_SEND_FRAME: {
         if (in_len < sizeof(vcan_frame_t))
             return EINVAL;
         vcan_frame_t f;
@@ -105,7 +110,7 @@ static int vcan_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *oc
         S.status.frames_rx++;
         break;
     }
-    case VCAN_DCMD_SET_FILTER: {
+    case VCAN_SHORT_SET_FILTER: {
         /* BUG (demo only, CVE-DEMO-0042): the length of the client's payload is
          * never checked against the 64-byte table. An oversized payload runs off
          * the end of the table into the guard page and the driver takes SIGSEGV.
@@ -117,7 +122,7 @@ static int vcan_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *oc
         nbytes = 0;
         break;
     }
-    case VCAN_DCMD_GET_FILTER: {
+    case VCAN_SHORT_GET_FILTER: {
         /* Return the whole 64-byte table so a test can confirm exactly what a
          * SET_FILTER forwarded through splintd wrote, including the bytes past
          * the client's payload. Not part of the vulnerable path. */
@@ -125,7 +130,7 @@ static int vcan_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *oc
         nbytes = (int)VCAN_FILTER_TABLE_BYTES;
         break;
     }
-    case VCAN_DCMD_TEST_HOLD: {
+    case VCAN_SHORT_TEST_HOLD: {
         if (!S.allow_hold)
             return ENOTTY;
         if (S.held_rcvid != -1)

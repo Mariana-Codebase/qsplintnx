@@ -102,12 +102,12 @@ PLAN = [
   {"name": "supervised restart comes back with the patch loaded at run time",
    "cmd": CLEAN + "rm -f splintd.vstore; "
           + T("vendor_can_t", "./vendor_can -p /dev/.splint/vendor_can") + " >/dev/null 2>&1 & sleep 1; "
-          + ("TYPE=splintd_t " if SECURE else "") + "BIN=/data/q ./splint-super.sh >/tmp/super.log 2>&1 & sleep 2; "
+          + ("TYPE=splintd_t " if SECURE else "") + "BIN=/data/q ./splint-super.sh >/tmp/super.log 2>&1 & SUP=$!; sleep 2; "
           + T("splintctl_t", "./splintctl reload /data/q/cve-demo-0042.rules") + "; "
           + T("exploit_t", "./exploit -p /dev/vendor_can") + "; "
           + "echo '# splintd killed'; slay -s KILL splintd; sleep 3; tail -5 /tmp/super.log; "
           + T("exploit_t", "./exploit -p /dev/vendor_can") + "; "
-          + T("splintctl_t", "./splintctl stats") + " | head -3; " + CLEAN,
+          + T("splintctl_t", "./splintctl stats") + " | head -3; kill $SUP; " + CLEAN,
    "expect": [r"OK: rules activated[\s\S]*TRIGGER: blocked[\s\S]*# splintd killed[\s\S]*resuming /data/q/cve-demo-0042\.rules[\s\S]*TRIGGER: blocked",
               r"patches\s+1"],
    "forbid": [r"TRIGGER: driver crashed"], "timeout": 60},
