@@ -15,6 +15,7 @@
 #include "splint/engine.h"
 #include "splint/msg.h"
 #include "splint/rules.h"
+#include "splint/keyring.h"
 #include "splint/splint_pubkey.h"
 #include "splint/splint_sig.h"
 
@@ -74,11 +75,15 @@ EXPORT(pg_npatch)     uint32_t    pg_npatch(void)     { return g_info ? g_info->
 EXPORT(pg_nprofile)   uint32_t    pg_nprofile(void)   { return g_info ? g_info->nprofile : 0; }
 EXPORT(pg_learn)      int         pg_learn(void)      { return g_info && g_info->mode == SPLINT_MODE_LEARN; }
 
-/* Verify a detached Ed25519 signature over the exact rule bytes with the
- * public key compiled into splintd. 0 = valid, -1 = refused. */
-EXPORT(pg_verify) int pg_verify(const unsigned char *text, uint32_t len, const unsigned char *sig)
+/* Check a .sig file's bytes (one or more 64-byte signatures) over the exact
+ * rule bytes against the keyring compiled into splintd, as splintd does.
+ * 0 = enough trusted signers, -1 = refused. */
+EXPORT(pg_verify) int pg_verify(const unsigned char *text, uint32_t len,
+                                const unsigned char *sig, uint32_t siglen)
 {
-    return splint_sig_verify(text, len, sig, SPLINT_TRUSTED_PUBKEY);
+    int n = splint_keyring_count(text, len, sig, siglen, SPLINT_TRUSTED_KEYS,
+                                 SPLINT_TRUSTED_NKEYS, NULL);
+    return n >= (int)SPLINT_MIN_SIGNERS ? 0 : -1;
 }
 
 static void build(splint_msg_t *m, uint32_t op, uint32_t dcmd, uint32_t declared, uint32_t len,

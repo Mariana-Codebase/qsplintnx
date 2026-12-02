@@ -29,9 +29,9 @@ SIG_VENDOR_SRC := third_party/ed25519-ref/ed25519.c third_party/ed25519-ref/fe25
                   third_party/ed25519-ref/verify.c third_party/ed25519-ref/sha512-hash.c \
                   third_party/ed25519-ref/sha512-blocks.c
 SIG_VENDOR_OBJ := $(SIG_VENDOR_SRC:%.c=$(BUILD)/%.o)
-SIG_WRAP_OBJ   := $(BUILD)/core/splint_sig.o
+SIG_WRAP_OBJ   := $(BUILD)/core/splint_sig.o $(BUILD)/core/keyring.o
 
-TESTS    := test_lexer test_rules test_engine test_learn test_log test_sig test_demo_rules
+TESTS    := test_lexer test_rules test_engine test_learn test_log test_sig test_keyring test_demo_rules
 TEST_BIN := $(TESTS:%=$(BUILD)/tests/%)
 
 .PHONY: all host test sanitize fuzz bench qnx clean splint-sign
@@ -50,8 +50,8 @@ $(BUILD)/third_party/ed25519-ref/%.o: third_party/ed25519-ref/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CSTD) -w $(CFLAGS) $(SIG_INC) -c $< -o $@
 
-# Our signing wrapper: normal warnings.
-$(SIG_WRAP_OBJ): src/core/splint_sig.c include/splint/splint_sig.h
+# Our signing wrapper and keyring: normal warnings.
+$(BUILD)/core/splint_sig.o $(BUILD)/core/keyring.o: $(BUILD)/core/%.o: src/core/%.c include/splint/splint_sig.h include/splint/keyring.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CSTD) $(WARN) $(CFLAGS) $(INC) $(SIG_INC) -c $< -o $@
 
@@ -90,6 +90,11 @@ QCC      ?= qcc
 QARCH    ?= gcc_ntox86_64
 QBUILD   := build/qnx-$(QARCH)
 QFLAGS   := -V$(QARCH) $(CSTD) -D_QNX_SOURCE -Wall -Wextra -Werror -O2 -g $(INC)
+# make qnx PRODUCTION=1 refuses to build splintd while the keyring trusts the
+# public demo key (include/splint/splint_pubkey.h, docs/INTEGRITY.md).
+ifeq ($(PRODUCTION),1)
+QFLAGS   += -DSPLINT_PRODUCTION
+endif
 # splintd uses secpol_resmgr_attach (SPLINT_USE_SECPOL defaults to 1). To drop it and
 # fall back to resmgr_attach: make qnx SPLINT_SECPOL_LIB= QFLAGS="$(QFLAGS) -DSPLINT_USE_SECPOL=0"
 SPLINT_SECPOL_LIB ?= -lsecpol
@@ -107,13 +112,14 @@ qnx:
 	    echo "$(QCC) -V$(QARCH) $(CSTD) -D_QNX_SOURCE -w -O2 -g $(SIG_INC) -c $$s -o $$o"; \
 	    $(QCC) -V$(QARCH) $(CSTD) -D_QNX_SOURCE -w -O2 -g $(SIG_INC) -c $$s -o $$o || exit 1; \
 	done
-	$(QCC) $(QFLAGS) $(SIG_INC) $(QNX_SPLINTD) $(CORE_SRC) src/core/splint_sig.c $(QSIG_OBJ) $(SPLINT_SECPOL_LIB) -o $(QBUILD)/splintd
+	$(QCC) $(QFLAGS) $(SIG_INC) $(QNX_SPLINTD) $(CORE_SRC) src/core/splint_sig.c src/core/keyring.c $(QSIG_OBJ) $(SPLINT_SECPOL_LIB) -o $(QBUILD)/splintd
 	$(QCC) $(QFLAGS) tools/splintctl/splintctl.c src/core/log.c src/core/msg.c src/core/identity.c -o $(QBUILD)/splintctl
 	$(QCC) $(QFLAGS) -Idemo/include demo/vendor_can/vendor_can.c -o $(QBUILD)/vendor_can
 	$(QCC) $(QFLAGS) -Idemo/include demo/clients/can_client.c -o $(QBUILD)/can_client
 	$(QCC) $(QFLAGS) -Idemo/include demo/clients/exploit.c -o $(QBUILD)/exploit
 	$(QCC) $(QFLAGS) -Idemo/include demo/clients/fwdtest.c -o $(QBUILD)/fwdtest
 	$(QCC) $(QFLAGS) demo/clients/sertest.c -o $(QBUILD)/sertest
+	$(QCC) $(QFLAGS) -Idemo/include demo/clients/conctest.c -o $(QBUILD)/conctest
 	$(QCC) $(QFLAGS) -Idemo/include bench/bench_ipc.c -o $(QBUILD)/bench_ipc
 	@echo "QNX binaries in $(QBUILD)"
 

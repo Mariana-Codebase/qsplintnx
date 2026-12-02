@@ -49,7 +49,13 @@
 #endif
 
 #include "splint/splint_sig.h"
-#include "splint/splint_pubkey.h"   /* SPLINT_TRUSTED_PUBKEY, compiled in */
+#include "splint/splint_pubkey.h"   /* SPLINT_TRUSTED_KEYS, compiled in */
+
+/* A production build must not trust the public demo key: its secret half is in
+ * the repository, so anyone could sign a ruleset this splintd would accept. */
+#if defined(SPLINT_PRODUCTION) && SPLINT_KEYRING_HAS_DEMO
+#error "PRODUCTION build with the demo signing key: generate your own keyring (docs/INTEGRITY.md)"
+#endif
 #include "splint/identity.h"
 
 /* ------------------------------------------------------------------ */
@@ -159,11 +165,19 @@ static iofunc_mount_t         g_mount;
 /* Ruleset load (startup, SIGHUP, and ctl reload all land here).       */
 /* ------------------------------------------------------------------ */
 
+/* Signatures a ruleset needs from distinct trusted keys. Starts at the
+ * compiled-in SPLINT_MIN_SIGNERS; --min-signers can raise it, never lower it. */
+static unsigned g_min_signers = SPLINT_MIN_SIGNERS;
+/* Key ids that signed the last ruleset that passed, for the startup log. */
+static char g_last_signers[SPLINT_MAX_KEYS * SPLINT_KEY_ID_MAX];
+
 /*
- * Verify the detached signature <path>.sig over the loaded rules bytes with the
- * compiled-in trusted key. Returns 0 on success, -1 on any failure (missing or
- * short signature file, or a signature that does not verify). The caller leaves
- * the running ruleset in place when this fails, so an unsigned or tampered
+ * Verify <path>.sig over the loaded rules bytes against the compiled-in
+ * keyring. The file holds 1..SPLINT_MAX_SIGS concatenated 64-byte Ed25519
+ * signatures, and at least g_min_signers distinct trusted keys must have
+ * produced one of them. Returns 0 on success, -1 on any failure (missing or
+ * malformed signature file, too few valid signers). The caller leaves the
+ * running ruleset in place when this fails, so an unsigned or tampered
  * ruleset can never become active.
  */
 static int splintd_verify_rules_sig(const char *path, const unsigned char *buf,
@@ -184,10 +198,11 @@ static int splintd_verify_rules_sig(const char *path, const unsigned char *buf,
         return -1;
     }
 
-    unsigned char sig[SPLINT_SIG_BYTES];
+    /* One byte more than the largest valid file, to notice an oversized one. */
+    unsigned char bundle[SPLINT_MAX_SIGS * SPLINT_SIG_BYTES + 1];
     size_t got = 0;
-    while (got < sizeof sig) {
-        ssize_t r = read(fd, sig + got, sizeof sig - got);
+    while (got < sizeof bundle) {
+        ssize_t r = read(fd, bundle + got, sizeof bundle - got);
         if (r < 0) { if (errno == EINTR) continue;
             if (err != NULL) snprintf(err->msg, sizeof err->msg,
                                       "read %.70s: %.25s", sigpath, strerror(errno));
@@ -196,19 +211,29 @@ static int splintd_verify_rules_sig(const char *path, const unsigned char *buf,
         got += (size_t)r;
     }
     (void)close(fd);
-    if (got != sizeof sig) {
-        if (err != NULL) snprintf(err->msg, sizeof err->msg,
-                                  "%.70s is not a %u-byte signature",
-                                  sigpath, (unsigned)SPLINT_SIG_BYTES);
-        return -1;
-    }
 
-    if (splint_sig_verify(buf, total, sig, SPLINT_TRUSTED_PUBKEY) != 0) {
-        if (err != NULL)
-            snprintf(err->msg, sizeof err->msg,
-                     "signature check failed for %.80s (wrong key or tampered)", path);
+    uint32_t who = 0;
+    int count = splint_keyring_count(buf, total, bundle, got, SPLINT_TRUSTED_KEYS,
+                                     SPLINT_TRUSTED_NKEYS, &who);
+    if (count < 0) {
+        if (err != NULL) snprintf(err->msg, sizeof err->msg,
+                                  "%.70s is not 1..%u signatures of %u bytes",
+                                  sigpath, (unsigned)SPLINT_MAX_SIGS, (unsigned)SPLINT_SIG_BYTES);
         return -1;
     }
+    if ((unsigned)count < g_min_signers) {
+        if (err != NULL) {
+            if (count == 0)
+                snprintf(err->msg, sizeof err->msg,
+                         "signature check failed for %.80s (wrong key or tampered)", path);
+            else
+                snprintf(err->msg, sizeof err->msg,
+                         "%.70s: %d trusted signer(s), %u required", path, count, g_min_signers);
+        }
+        return -1;
+    }
+    splint_keyring_names(SPLINT_TRUSTED_KEYS, SPLINT_TRUSTED_NKEYS, who,
+                         g_last_signers, sizeof g_last_signers);
     return 0;
 }
 
@@ -385,8 +410,10 @@ static void usage(const char *argv0)
     fprintf(stderr,
         "usage: %s -r <rules> [-m <public>=<backend>]... [-s <public>]...\n"
         "          [-c <ctlpath>] [-t <threads>] [-v] [--no-verify]\n"
-        "          [--version-store <path>]\n"
-        "  rulesets must carry a valid Ed25519 signature (<rules>.sig);\n"
+        "          [--version-store <path>] [--min-signers <n>]\n"
+        "  rulesets must carry valid Ed25519 signatures (<rules>.sig) from\n"
+        "  at least SPLINT_MIN_SIGNERS keys of the compiled-in keyring;\n"
+        "  --min-signers can raise that number, never lower it;\n"
         "  --no-verify disables signature checking (development only)\n"
         "  --version-store persists the anti-rollback version across restarts\n",
         argv0);
@@ -500,6 +527,7 @@ int main(int argc, char **argv)
         { "no-verify",     no_argument,       NULL, 'N' },
         { "version",       no_argument,       NULL, 'Q' },
         { "version-store", required_argument, NULL, 'S' },
+        { "min-signers",   required_argument, NULL, 'K' },
         { NULL, 0, NULL, 0 }
     };
     while ((opt = getopt_long(argc, argv, "r:m:s:c:t:v", longopts, NULL)) != -1) {
@@ -512,6 +540,16 @@ int main(int argc, char **argv)
         case 'v': g_splintd.verbose++; break;
         case 'N': g_verify_rules = 0; break;
         case 'S': g_version_store = optarg; break;
+        case 'K': {
+            long k = strtol(optarg, NULL, 10);
+            if (k < (long)SPLINT_MIN_SIGNERS || k > (long)SPLINT_TRUSTED_NKEYS) {
+                fprintf(stderr, "splintd: --min-signers must be %u..%u (keyring minimum..keys)\n",
+                        (unsigned)SPLINT_MIN_SIGNERS, (unsigned)SPLINT_TRUSTED_NKEYS);
+                return 1;
+            }
+            g_min_signers = (unsigned)k;
+            break;
+        }
         case 'Q': splint_print_version(stdout, "splintd"); return 0;
         default:  usage(argv[0]); return 1;
         }
@@ -550,9 +588,16 @@ int main(int argc, char **argv)
                 rules, perr.line, perr.col, perr.msg);
         return 1;
     }
-    fprintf(stderr, "splintd: %s; ruleset %s %s\n", splint_identity(), rules,
-            g_verify_rules ? "signature verified (provenance OK)"
-                           : "loaded WITHOUT signature check (--no-verify)");
+    if (g_verify_rules)
+        fprintf(stderr, "splintd: %s; ruleset %s signature verified (provenance OK; signed by %s; %u of %u keys required)\n",
+                splint_identity(), rules, g_last_signers, g_min_signers, (unsigned)SPLINT_TRUSTED_NKEYS);
+    else
+        fprintf(stderr, "splintd: %s; ruleset %s loaded WITHOUT signature check (--no-verify)\n",
+                splint_identity(), rules);
+#if SPLINT_KEYRING_HAS_DEMO
+    fprintf(stderr, "splintd: WARNING: this build trusts the public demo signing key; "
+                    "do not deploy it (build with PRODUCTION=1 and your own keyring)\n");
+#endif
 
     g_splintd.dpp = dispatch_create();
     if (g_splintd.dpp == NULL) {

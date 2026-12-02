@@ -56,12 +56,12 @@ export async function loadSplint(source) {
       if (r !== 0) return { ok: false, line: x.pg_err_line(), col: x.pg_err_col(), message: str(x.pg_err_msg()) };
       return { ok: true, version: x.pg_chk_version(), patches: x.pg_chk_npatch(), profiles: x.pg_chk_nprofile() };
     },
-    /** Verify a 64-byte detached signature over the exact text with splintd's trusted key. */
+    /** Check a .sig file (one or more 64-byte signatures) over the exact text against splintd's keyring. */
     verify(textOrBytes, sig) {
       const b = typeof textOrBytes === "string" ? enc.encode(textOrBytes) : textOrBytes;
-      if (!sig || sig.length !== 64) return false;
+      if (!sig || sig.length === 0 || sig.length % 64 !== 0) return false;
       const p = put(b), s = put(sig);
-      const r = x.pg_verify(p, b.length, s);
+      const r = x.pg_verify(p, b.length, s, sig.length);
       x.pg_free(p); x.pg_free(s);
       return r === 0;
     },

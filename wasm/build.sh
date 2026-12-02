@@ -11,7 +11,7 @@ CC=${CC_WASM:-clang}
 CFLAGS="--target=wasm32 -std=c11 -O2 -ffreestanding -nostdlib -fno-builtin-malloc \
   -isystem $ROOT/wasm/libc/include -I$ROOT/include -I$ROOT/src/core -I$ROOT/third_party/ed25519-ref"
 WARN="-Wall -Wextra -Werror"
-CORE="src/core/msg.c src/core/rules_lexer.c src/core/rules_parser.c src/core/engine.c src/core/ratelimit.c src/core/splint_sig.c"
+CORE="src/core/msg.c src/core/rules_lexer.c src/core/rules_parser.c src/core/engine.c src/core/ratelimit.c src/core/splint_sig.c src/core/keyring.c"
 VENDOR="ed25519.c fe25519.c ge25519.c sc25519.c verify.c sha512-hash.c sha512-blocks.c"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 for f in $CORE wasm/playground.c wasm/libc/libc.c; do

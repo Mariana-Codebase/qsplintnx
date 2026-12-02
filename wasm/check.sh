@@ -9,7 +9,7 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 cd "$ROOT"
 ${CC:-cc} -std=c11 -D_POSIX_C_SOURCE=200809L -O2 -w -Iinclude -Isrc/core -Ithird_party/ed25519-ref \
     wasm/check_native.c wasm/playground.c src/core/msg.c src/core/rules_lexer.c src/core/rules_parser.c \
-    src/core/engine.c src/core/ratelimit.c src/core/splint_sig.c third_party/ed25519-ref/*.c \
+    src/core/engine.c src/core/ratelimit.c src/core/splint_sig.c src/core/keyring.c third_party/ed25519-ref/*.c \
     -lpthread -o "$TMP/native"
 "$TMP/native" "$ROOT" > "$TMP/native.txt"
 node wasm/check.mjs "$ROOT" > "$TMP/wasm.txt"

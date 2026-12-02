@@ -8,7 +8,7 @@
 
 int pg_load(const char *, uint32_t);
 const char *pg_err_msg(void);
-int pg_verify(const unsigned char *, uint32_t, const unsigned char *);
+int pg_verify(const unsigned char *, uint32_t, const unsigned char *, uint32_t);
 int pg_decide(uint32_t, uint32_t, uint32_t, uint32_t, const uint8_t *, uint32_t, const char *,
               const char *, uint32_t, uint32_t, double);
 const char *pg_v_reason(void); const char *pg_v_err(void); const char *pg_v_rule(void);
@@ -37,9 +37,9 @@ int main(int argc, char **argv)
         snprintf(path, sizeof path, "%s/demo/rules/%s.rules", root, sets[i]);
         snprintf(p2, sizeof p2, "%s.sig", path);
         char *t = slurp(path, &n), *s = slurp(p2, &sn);
-        int ok = sn == 64 && pg_verify((unsigned char *)t, (uint32_t)n, (unsigned char *)s) == 0;
+        int ok = pg_verify((unsigned char *)t, (uint32_t)n, (unsigned char *)s, (uint32_t)sn) == 0;
         t[n / 2] ^= 1;
-        int bad = pg_verify((unsigned char *)t, (uint32_t)n, (unsigned char *)s) == 0;
+        int bad = pg_verify((unsigned char *)t, (uint32_t)n, (unsigned char *)s, (uint32_t)sn) == 0;
         printf("sig %s valid=%d tampered=%d\n", sets[i], ok, bad);
         free(t); free(s);
     }
