@@ -12,7 +12,10 @@ written to a transcript, and a JSON summary lists every step with its result.
 
 A plan file is Python that defines PLAN, a list of dicts:
     {"name": str, "cmd": str, "expect": [regex, ...], "forbid": [regex, ...],
-     "timeout": seconds, "until": regex for the end of the step (default prompt)}
+     "timeout": seconds}
+Each command is followed by `echo QNXCI-END-<n>`, and the step ends when that
+line appears, so log lines the system prints after the prompt (secpolgenerate
+does) cannot end a step early or make it hang.
 Exit status: 0 when every step passed, 1 otherwise, 2 when the target never
 came up.
 """
@@ -53,10 +56,11 @@ class Console:
             self.pump(0.1)
         return False
 
-    def run(self, cmd, until=PROMPT, timeout=60):
+    def run(self, cmd, timeout=60):
+        self.n = getattr(self, "n", 0) + 1
         self.buf = ""
-        os.write(self.fd, (cmd + "\r").encode())
-        ok = self.wait(until, timeout)
+        os.write(self.fd, (f"{cmd}; echo QNXCI-END-{self.n}\r").encode())
+        ok = self.wait(rf"(^|\n)QNXCI-END-{self.n}\r?\n", timeout)
         self.pump(0.3)
         return ok, self.buf
 
@@ -98,7 +102,7 @@ def main():
             con.run(line)
         for step in plan:
             t = time.monotonic()
-            ok_end, out = con.run(step["cmd"], step.get("until", PROMPT), step.get("timeout", 60))
+            ok_end, out = con.run(step["cmd"], step.get("timeout", 60))
             miss = [p for p in step.get("expect", []) if not re.search(p, out, re.S)]
             hit = [p for p in step.get("forbid", []) if re.search(p, out, re.S)]
             passed = ok_end and not miss and not hit
