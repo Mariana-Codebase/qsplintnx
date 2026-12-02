@@ -236,19 +236,19 @@ has a script that reproduces it and a recorded transcript.
 | --- | --- | --- |
 | Unpatched, the malformed devctl crashes the driver; patched live, it is refused while normal traffic continues | `SECPOL=1 ./run_demo.sh` | [qemu-validation: the virtual patch](docs/qemu-validation.md#the-virtual-patch) |
 | A client that connects to the driver directly, or to the control channel, is refused by the kernel | `SECPOL=1 ./run_demo.sh` | [secpol closes the bypass](docs/qemu-validation.md#secpol-closes-the-bypass-spike-s2) |
-| The driver receives exactly the bytes `splintd` inspected | `fwdtest` through `splintd` | [forwarding integrity](docs/qemu-validation.md#forwarding-integrity-the-driver-gets-exactly-the-inspected-bytes) |
+| The driver receives exactly the bytes `splintd` inspected, including under a command whose size field is larger than the payload | `fwdtest` through `splintd`, CVE patch loaded | [forwarding integrity](docs/qemu-validation.md#forwarding-integrity-the-driver-gets-exactly-the-inspected-bytes) |
 | Same-path interposition with `_RESMGR_FLAG_BEFORE` | `./run_shadow.sh` | [interposition and forwarding](docs/qemu-validation.md#interposition-and-forwarding-spike-s1--s3) |
 | A stock QNX driver (`devc-ser8250`) protected without being touched; same pid throughout | `./run_stockdrv.sh` | [stock devc-ser8250](docs/qemu-validation.md#a-stock-qnx-driver-devc-ser8250-on-devser2) |
-| Tampered, unsigned and older rulesets refused; a two-signature `.sig` accepted; the version floor survives a restart | `tools/qnx-ci/qnx-ci.sh`, [codelab step 15](docs/CODELAB.md#15-try-to-break-the-integrity-checks-qnx-target) | [INTEGRITY.md](docs/INTEGRITY.md), [CI runs](docs/ci/README.md) |
+| Tampered, unsigned and older rulesets refused; a two-signature `.sig` accepted; the version floor survives a restart, and the active ruleset starts again while another at its version is refused | `tools/qnx-ci/qnx-ci.sh`, [codelab step 15](docs/CODELAB.md#15-try-to-break-the-integrity-checks-qnx-target) | [INTEGRITY.md](docs/INTEGRITY.md), [CI runs](docs/ci/README.md) |
 | Four threads sharing one open; a client blocked in `read()` does not stall other opens; a client that gives up on a request the driver is holding gets `EINTR` and frees the worker | `conctest same`, `conctest hol`, `conctest unblock` | [concurrency](docs/qemu-validation.md#concurrency-one-open-shared-by-threads-and-many-opens-of-one-path) |
-| All of the above on a `--secpol=secure` image, every process under its type | `tools/qnx-ci/qnx-ci.sh --secure` | [secure mode](docs/qemu-validation.md#develop-mode-and-secure-mode), [run](docs/ci/20261202-8f362ab-secure/console.log) |
-| Relocated mode fails closed when `splintd` dies; shadow mode fails open | `SECPOL=1 ./run_fail.sh` | [AVAILABILITY.md](docs/AVAILABILITY.md) |
+| All of the above on a `--secpol=secure` image, every process under its type | `tools/qnx-ci/qnx-ci.sh --secure` | [secure mode](docs/qemu-validation.md#develop-mode-and-secure-mode), [run](docs/ci/20261202-d8b0fcf-secure/console.log) |
+| Relocated mode fails closed when `splintd` dies; shadow mode fails open; a respawn comes back with the patch loaded at run time | `SECPOL=1 ./run_fail.sh`, `tools/qnx-ci/qnx-ci.sh` | [AVAILABILITY.md](docs/AVAILABILITY.md) |
 | A hung `splintd` is detected and respawned | `SECPOL=1 ./run_watchdog.sh` | [AVAILABILITY.md](docs/AVAILABILITY.md#a-wedged-daemon-not-just-a-dead-one) |
 | Latency, idle and under a flood | `LOAD=1 ./run_bench.sh` | [latency](docs/qemu-validation.md#latency-measured-on-this-qemukvm-target) |
 
 ![The stock devc-ser8250 driver with and without splintd in front of it.](docs/img/stock-driver.png)
 
-`tools/qnx-ci/qnx-ci.sh` runs every row of this table as one 22-step plan: it
+`tools/qnx-ci/qnx-ci.sh` runs every row of this table as one 24-step plan: it
 builds the QNX binaries with `qcc`, boots the image, checks each step's output and
 keeps the console transcript in [`docs/ci/`](docs/ci/README.md). The latest runs
 pass every step on both the develop and the secure image. On the host, GitHub CI

@@ -146,6 +146,34 @@ back at startup, so restarting the daemon no longer resets the floor. On target:
     (restart) splintd -r patch-v3.rules --version-store ver.store
     -> starts; ver.store -> 3
 
+### Restarting with the policy that is active
+
+A floor alone has a trap: if `ver.store` says 3 and `splintd` restarts with the
+same `patch-v3.rules`, "not newer than 3" refuses the very policy that was
+running, so a plain restart fails. The store therefore records the active
+ruleset too:
+
+    3
+    sha512 <128 hex digits: SHA-512 of the exact bytes of the active ruleset>
+    path /data/q/patch-v3.rules
+
+A ruleset at the floor's version is accepted only when its SHA-512 is the one
+recorded, which is a restart or a `SIGHUP` of the current policy. Any other
+ruleset at that version is still refused, even when validly signed. On target:
+
+    (start)   splintd -r patch-v3.rules --version-store ver2.store     -> starts
+    (restart) splintd -r patch-v3.rules --version-store ver2.store     -> starts
+    (restart) splintd -r patch-v3b.rules --version-store ver2.store    (signed, version 3, other bytes)
+    -> rollback refused: version 3 is not newer than active 3
+
+The store is rewritten after every activation, so it also names the ruleset that
+is active after a `splintctl reload`. `splintd --resume` starts from that ruleset
+instead of the one given with `-r`, after the usual signature and version checks,
+and `SIGHUP` now re-reads the active ruleset rather than the startup file. The
+supervisor, `demo/splint-super.sh`, starts every respawn with `--version-store`
+and `--resume`, so a crash does not take the system back to the startup policy;
+`docs/AVAILABILITY.md` has the on-target run.
+
 The store file lives on ordinary storage, so a determined attacker who can
 rewrite it could still lower the floor; closing that fully needs a hardware
 monotonic counter (an RPMB partition, eFuses, or a TPM NV counter). The file

@@ -16,21 +16,23 @@ writes `docs/ci/<date>-<commit>-<develop|secure>/`:
 - `summary.json`, each step with pass/fail, what it expected and what was missing;
 - `ser2.out`, what reached the far end of the second UART.
 
-The plan has 22 steps: the live patch and the secpol bypass checks, shadow mode,
-forwarding integrity, same-open concurrency, the blocked-reader check, the
+The plan has 24 steps: the live patch and the secpol bypass checks, shadow mode,
+forwarding integrity (the driver gets exactly the inspected bytes), same-open concurrency, the blocked-reader check, the
 unblock pass-through to the driver, the stock
 serial driver, the integrity checks (tampered, unsigned, rollback, a newer
 version, a two-signature `.sig`, the persisted version floor, the demo-key
-warning and `--min-signers`), the latency benchmark, fail-closed/fail-open and
+warning and `--min-signers`), a restart with the active ruleset, a supervised
+respawn that keeps the patch loaded at run time, the latency benchmark, fail-closed/fail-open and
 the watchdog. On a secure image every QSplintNX process starts under its secpol
 type, and two extra steps check that no policy generation is running and that an
 untyped shell cannot use the protected device.
 
 | Run | Image | Result |
 | --- | --- | --- |
-| [`20261202-8f362ab-develop`](20261202-8f362ab-develop/console.log) | `--secpol=develop` | 22/22 |
-| [`20261202-8f362ab-secure`](20261202-8f362ab-secure/console.log) | `--secpol=secure`, policy `demo/secpol/qsplint-secure.secpol` | 22/22 |
+| [`20261202-d8b0fcf-develop`](20261202-d8b0fcf-develop/console.log) | `--secpol=develop` | 24/24 |
+| [`20261202-d8b0fcf-secure`](20261202-d8b0fcf-secure/console.log) | `--secpol=secure`, policy `demo/secpol/qsplint-secure.secpol` | 24/24 |
 | [`20261202-48cdbcf-develop`](20261202-48cdbcf-develop/console.log) | `--secpol=develop` | 21/21 (the plan before the unblock step); its last step is the source of the secure policy |
+| [`20261202-2abf3f7-review-before`](20261202-2abf3f7-review-before/console.log) | `--secpol=develop` | the three defects from a judge's review, reproduced against the `splintd` from before the fixes; each step expects the defect |
 | [`20261202-c065d6f-unblock-before`](20261202-c065d6f-unblock-before/console.log) | `--secpol=develop` | the unblock test against the `splintd` from before the change: fails, as expected |
 
 The secure image is built from `demo/secpol/qsplint-secure.secpol`, which

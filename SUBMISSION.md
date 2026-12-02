@@ -80,7 +80,7 @@ fixes, and regression tests, rather than a demo tuned to pass. The portable core
 has eight C test suites plus the policy-generator tests, run under ASan/UBSan, and
 a parser fuzz target; CI runs them on every push. The QNX side has its own
 one-command pipeline, `tools/qnx-ci/qnx-ci.sh`, which builds with `qcc`, boots the
-image and runs a 22-step plan; its transcripts for a develop and a secure image
+image and runs a 24-step plan; its transcripts for a develop and a secure image
 are in `docs/ci/`.
 
 ## How to reproduce

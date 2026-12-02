@@ -1,0 +1,39 @@
+{
+  "label": "before-review2",
+  "booted": true,
+  "steps": [
+    {
+      "name": "1. restart with the same versioned ruleset",
+      "cmd": "slay -f splintd vendor_can >/dev/null 2>&1; sleep 1; rm -f v.store; ./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/v.store & sleep 1; slay -f splintd; sleep 1; echo '# restart, same ruleset:'; ./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/v.store; echo rc=$?",
+      "pass": true,
+      "finished": true,
+      "missing": [],
+      "forbidden": [],
+      "seconds": 3.7
+    },
+    {
+      "name": "2. size field 2048 with 16 bytes, CVE patch loaded",
+      "cmd": "slay -f splintd vendor_can >/dev/null 2>&1; sleep 1; ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; ./splintd -r /data/q/cve-demo-0042.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; ./fwdtest -p /dev/vendor_can; echo fwd_rc=$?; pidin -p vendor_can 2>&1 | tail -1",
+      "pass": true,
+      "finished": true,
+      "missing": [],
+      "forbidden": [],
+      "seconds": 3.7
+    },
+    {
+      "name": "3. supervised restart after a patch loaded at run time",
+      "cmd": "slay -f splintd vendor_can >/dev/null 2>&1; sleep 1; ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; BIN=/data/q ./splint-super.sh >/tmp/super.log 2>&1 & SUP=$!; sleep 2; ./splintctl reload /data/q/cve-demo-0042.rules; ./exploit -p /dev/vendor_can; echo '# splintd killed'; slay -s KILL splintd; sleep 3; tail -3 /tmp/super.log; ./exploit -p /dev/vendor_can; kill $SUP; slay -f splintd vendor_can >/dev/null 2>&1; sleep 1; ",
+      "pass": true,
+      "finished": true,
+      "missing": [],
+      "forbidden": [],
+      "seconds": 9.4
+    }
+  ],
+  "passed": 3,
+  "total": 3,
+  "ok": true,
+  "note": "Each step EXPECTS the defect a judge's review reported, run against the splintd from commit 2abf3f7 (before the fix) with the new vendor_can, fwdtest, exploit and splintctl, so a step that passes here is a reproduced defect.",
+  "commit": "2abf3f7",
+  "image": "develop"
+}

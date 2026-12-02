@@ -1,5 +1,5 @@
 {
-  "label": "20261202-8f362ab-secure",
+  "label": "20261202-d8b0fcf-secure",
   "booted": true,
   "steps": [
     {
@@ -9,7 +9,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 2.4
+      "seconds": 2.6
     },
     {
       "name": "--min-signers cannot exceed the keyring",
@@ -22,21 +22,21 @@
     },
     {
       "name": "live patch demo (relocated driver, secpol types)",
-      "cmd": "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_demo.sh",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_demo.sh",
       "pass": true,
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 8.4
+      "seconds": 9.2
     },
     {
-      "name": "forwarding integrity (fwdtest)",
-      "cmd": "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; on -T can_client_t ./fwdtest -p /dev/vendor_can; echo fwd_rc=$?",
+      "name": "the driver receives exactly the inspected bytes, size-field trick included (patch loaded)",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r /data/q/cve-demo-0042.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; on -T can_client_t ./fwdtest -p /dev/vendor_can; echo fwd_rc=$?",
       "pass": true,
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 3.5
+      "seconds": 3.8
     },
     {
       "name": "same-open concurrency: 4 threads on one fd",
@@ -45,7 +45,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 0.9
+      "seconds": 0.8
     },
     {
       "name": "stop",
@@ -58,12 +58,12 @@
     },
     {
       "name": "stock QNX driver devc-ser8250 behind splintd",
-      "cmd": "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_stockdrv.sh",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_stockdrv.sh",
       "pass": true,
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 4.0
+      "seconds": 4.2
     },
     {
       "name": "head-of-line: a blocked reader does not stall other opens",
@@ -72,16 +72,16 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 3.1
+      "seconds": 3.3
     },
     {
       "name": "a client's unblock reaches the driver through splintd (signal and kill)",
-      "cmd": "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -H -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; echo '# through splintd:'; on -T can_client_t ./conctest unblock /dev/vendor_can; slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; ",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -H -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; echo '# through splintd:'; on -T can_client_t ./conctest unblock /dev/vendor_can; slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; ",
       "pass": true,
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 8.0
+      "seconds": 9.0
     },
     {
       "name": "integrity: prepare tampered and unsigned copies",
@@ -99,7 +99,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 1.4
+      "seconds": 1.5
     },
     {
       "name": "integrity: tampered ruleset refused",
@@ -153,34 +153,52 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 1.4
+      "seconds": 1.5
+    },
+    {
+      "name": "restart: the same versioned ruleset starts again; another at that version does not",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; rm -f ver2.store; on -T splintd_t ./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/ver2.store & sleep 1; slay -f splintd; sleep 1; echo '# restart, same ruleset:'; on -T splintd_t ./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/ver2.store & sleep 1; slay -f splintd; sleep 1; echo '# restart, another signed ruleset with version 3:'; on -T splintd_t ./splintd -s /dev/ser2 -r /data/q/patch-v3b.rules -c /dev/splint/ctl --version-store /data/q/ver2.store; echo rc=$?; cat ver2.store",
+      "pass": true,
+      "finished": true,
+      "missing": [],
+      "forbidden": [],
+      "seconds": 6.3
+    },
+    {
+      "name": "supervised restart comes back with the patch loaded at run time",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; rm -f splintd.vstore; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; TYPE=splintd_t BIN=/data/q ./splint-super.sh >/tmp/super.log 2>&1 & SUP=$!; sleep 2; on -T splintctl_t ./splintctl reload /data/q/cve-demo-0042.rules; on -T exploit_t ./exploit -p /dev/vendor_can; echo '# splintd killed'; slay -s KILL splintd; sleep 3; tail -5 /tmp/super.log; on -T exploit_t ./exploit -p /dev/vendor_can; on -T splintctl_t ./splintctl stats | head -3; kill $SUP; slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; ",
+      "pass": true,
+      "finished": true,
+      "missing": [],
+      "forbidden": [],
+      "seconds": 9.3
     },
     {
       "name": "latency through splintd (idle, 100000 calls per series)",
-      "cmd": "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 N=100000 ./run_bench.sh",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 N=100000 ./run_bench.sh",
       "pass": true,
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 11.0
+      "seconds": 10.7
     },
     {
       "name": "fail-closed / fail-open behaviour",
-      "cmd": "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_fail.sh",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_fail.sh",
       "pass": true,
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 16.7
+      "seconds": 18.0
     },
     {
       "name": "watchdog respawns a wedged splintd",
-      "cmd": "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_watchdog.sh",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_watchdog.sh",
       "pass": true,
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 11.6
+      "seconds": 12.7
     },
     {
       "name": "secure image: no policy generation running (uncovered actions are denied)",
@@ -193,17 +211,17 @@
     },
     {
       "name": "secure image: the untyped shell cannot use the protected device",
-      "cmd": "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; ./can_client -p /dev/vendor_can -n 1; echo rc=$?; ./can_client -p /dev/.splint/vendor_can -n 1; echo rc=$?; slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; ",
+      "cmd": "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; ./can_client -p /dev/vendor_can -n 1; echo rc=$?; ./can_client -p /dev/.splint/vendor_can -n 1; echo rc=$?; slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; ",
       "pass": true,
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 4.7
+      "seconds": 5.0
     }
   ],
-  "passed": 22,
-  "total": 22,
+  "passed": 24,
+  "total": 24,
   "ok": true,
-  "commit": "8f362ab",
+  "commit": "d8b0fcf",
   "image": "secure"
 }

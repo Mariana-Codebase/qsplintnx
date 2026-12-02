@@ -49,33 +49,42 @@ a relocated backend or shadowed onto an existing device node.
 
 ## Forwarding integrity: the driver gets exactly the inspected bytes
 
-`splintd` reads the client's input into a reused per-thread buffer, then forwards
-a devctl to the driver sized at `buf_cap = max(in_len, reply capacity, dcmd size
-hint)`. `SET_FILTER` is declared with a 64-byte data type, so its size hint is 64
-and `splintd` forwards a 64-byte devctl even when the client sent fewer bytes; the
-driver copies all 64 into its filter table. If the bytes past the client's input
-were left as whatever the buffer held from a previous request, data no rule
-inspected would reach the driver. `splintd` now zeroes that tail before
-forwarding.
+The rules inspect the bytes the client sent, so the driver must receive those
+bytes and nothing else. An earlier `splintd` forwarded a devctl with `devctl()`,
+which uses one size for the data it sends and for the reply space, and sized it
+at the largest of the client's payload, the client's reply space and the size
+field encoded in the command. It zeroed whatever lay past the payload, so no
+stale data leaked, but the driver could still receive more bytes than the rules
+had seen. A judge's review pointed out that this could defeat a rule on `len`,
+and on target it does: `SET_FILTER` with a size field of 2048 and a 16-byte
+payload passes the CVE-DEMO-0042 patch (`len` is 16), and the driver then
+receives 2048 bytes and crashes on them. The demo driver, like many drivers,
+dispatches on the command number and ignores the size field, which is what makes
+the trick land.
 
-`demo/clients/fwdtest.c` checks this on target through `splintd`: it primes the
-table with 0xAA over 40 bytes, sends an 8-byte 0xBB `SET_FILTER`, then reads the
-table back with `GET_FILTER` and requires the tail `[8..64)` to be zero.
+`splintd` now forwards with `devctlv()`, which takes separate send and receive
+vectors: the driver is sent exactly the `len` bytes the engine inspected and may
+answer into the reply space. `vendor_can` reports how many bytes each
+`SET_FILTER` delivered, and `demo/clients/fwdtest.c` checks it through `splintd`
+with the CVE patch loaded. Against the `splintd` from before the change
+([transcript](ci/20261202-2abf3f7-review-before/console.log)):
 
-    fwdtest (fixed splintd)
-    -> table head[0..8)=bbbbbbbbbbbbbbbb  tail[8..64) nonzero=0
-    -> RESULT: PASS                                            (exit 0)
+    fwdtest: SET_FILTER,  8 bytes           -> driver received 64 bytes (expected 8)  WRONG
+    fwdtest: SET_FILTER, 40 bytes           -> driver received 64 bytes (expected 40)  WRONG
+    fwdtest: size field 2048, 16 bytes sent -> No such process; driver status Bad file descriptor
+    RESULT: FAIL (the driver did not survive the request)
 
-To show the test actually catches the defect, the same run against a `splintd`
-built with the tail-zeroing removed:
+and with it, in every CI run since:
 
-    fwdtest (splintd without the fix)
-    -> table head[0..8)=bbbbbbbbbbbbbbbb  tail[8..64) nonzero=32
-    -> first tail bytes: aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa
-    -> RESULT: FAIL (32 uninspected bytes reached the driver)  (exit 1)
+    fwdtest: SET_FILTER,  8 bytes           -> driver received 8 bytes (expected 8)  ok
+    fwdtest: SET_FILTER, 40 bytes           -> driver received 40 bytes (expected 40)  ok
+    fwdtest: size field 2048, 16 bytes sent -> driver received 16 bytes (expected 16)  ok
+    fwdtest: table[0..16) = 0xCC, driver alive
+    RESULT: PASS (forwarded message matches the inspected input)
 
-Without the fix, 32 bytes of the previous request's 0xAA reached the driver; with
-it, the tail is zero. The full demo run below (steps 1-9) uses the fixed binary.
+The reply area is still zeroed before the driver writes into it, so a driver that
+answers fewer bytes than the client can receive never hands back data left from
+another request.
 
 ## The bug, unpatched
 
@@ -256,8 +265,8 @@ one harmless warning (the serial driver's `allow_attach` for `/dev/ser2` appears
 in both the base and the fragment), and the image boots.
 
 The same test plan then runs on the secure image, with every QSplintNX process
-started under its type (`on -T`). All 22 checks pass:
-[`docs/ci/20261202-8f362ab-secure/`](ci/20261202-8f362ab-secure/console.log).
+started under its type (`on -T`). All 24 checks pass:
+[`docs/ci/20261202-d8b0fcf-secure/`](ci/20261202-d8b0fcf-secure/console.log).
 The ones specific to secure mode:
 
     # ls /dev/secpolgenerate
@@ -351,24 +360,24 @@ this case ("Locking in the resource manager", Getting Started with QNX):
 sending frames, one reading, one polling status and seeking), 3000 iterations
 each:
 
-    15000 calls in 518 ms; errors send=0/0 read=0 status+seek=0
+    15000 calls in 439 ms; errors send=0/0 read=0 status+seek=0
     frames sent 6000, driver tx counter grew by 6000
     conctest same: PASS
 
 `conctest hol` blocks one child in `read()` on `/dev/ser2`, uses a second open
 meanwhile, kills the child, and uses the path again:
 
-    child 1699861: blocking in read() on /dev/ser2
-    second open: tcgetattr answered in 0.0 ms, write answered in 6.6 ms
+    child 1708053: blocking in read() on /dev/ser2
+    second open: tcgetattr answered in 0.0 ms, write answered in 4.8 ms
     blocked child reaped after SIGKILL
-    after the kill: tcgetattr answered in 0.1 ms
+    after the kill: tcgetattr answered in 0.0 ms
     conctest hol: PASS (independent open not blocked, path after kill ok)
 
 Both pass on the develop and the secure image
-([`docs/ci/20261202-8f362ab-develop/`](ci/20261202-8f362ab-develop/console.log),
-[`docs/ci/20261202-8f362ab-secure/`](ci/20261202-8f362ab-secure/console.log)).
+([`docs/ci/20261202-d8b0fcf-develop/`](ci/20261202-d8b0fcf-develop/console.log),
+[`docs/ci/20261202-d8b0fcf-secure/`](ci/20261202-d8b0fcf-secure/console.log)).
 The latency benchmark in the develop run shows no cost from the change: the
-median added latency through `splintd` is +33 µs for both calls, against +37 µs
+median added latency through `splintd` is +29 µs for both calls, against +37 µs
 in the measurement above. ### A client that gives up on a request the driver is holding
 
 A write or devctl that the driver itself keeps waiting (`tcdrain`, a full

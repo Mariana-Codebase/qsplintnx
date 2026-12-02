@@ -73,6 +73,30 @@ supervisor; `ham` was not present in this minimal image, so the demo uses the
 portable loop. Either way the combination is: relocated mode so the failure is
 closed, plus supervision so availability returns on its own.
 
+### A respawn keeps the patch that was loaded at run time
+
+The supervisor used to restart `splintd` with the ruleset it was first given, so
+a patch loaded later with `splintctl reload` was lost at the first crash. On the
+`splintd` from before the change
+([transcript](ci/20261202-2abf3f7-review-before/console.log)):
+
+    OK: rules activated                          (splintctl reload cve-demo-0042.rules)
+    TRIGGER: blocked (errno=1, Operation not permitted)
+    # splintd killed
+    splintd: ... ruleset /data/q/empty.rules signature verified ...
+    TRIGGER: driver crashed
+
+`splintd` now records the active ruleset in its version store, and the supervisor
+restarts it with `--version-store` and `--resume`
+([`docs/INTEGRITY.md`](INTEGRITY.md#restarting-with-the-policy-that-is-active)).
+The same sequence in the CI runs:
+
+    OK: rules activated
+    TRIGGER: blocked (errno=1, Operation not permitted)
+    # splintd killed
+    splintd: resuming /data/q/cve-demo-0042.rules (active ruleset recorded in /data/q/splintd.vstore)
+    TRIGGER: blocked (errno=1, Operation not permitted)
+
 ## A wedged daemon, not just a dead one
 
 Respawn-on-exit handles a `splintd` that dies, but not one that is alive and

@@ -1,0 +1,81 @@
+
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+System behaves poorly without PCID support.
+Support for LAPIC timer TSC-deadline mode detected.
+overriding mask for controller 2, vector_base 0
+syspage::hypinfo::flags=0x00000000
+---> Starting policy generator
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+ target=1 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Loading security policy
+---> Starting slogger2
+---> Starting PCI Services
+---> Startingevm# gr
+---> Starting devb
+---> Mounting file systems
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+---> Mounting file systems
+
+ target=1 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Starting Networking
+---> Starting sshd
+---> Starting misc
+
+To exit QEMU, type <ctrl>a x
+
+[?7hProcess count:23
+Startup complete
+QNX noname 8.0.0 2024/12/01-16:49:11EST x86pc x86_64
+secpolgenerate: io-sock (pid:339982 uid:33 type:io_sock_t__run) failed to access /dev/usb/io-usb-otg
+secpolgenerate: io-sock (pid:339982 uid:33 type:io_sock_t__run) failed to access /dev/usb/io-usb-otg
+mkdir -p /data/p /data/q && mount -t dos /dev/hd1t6 /data/p; echo QNXCI-END-1
+QNXCI-END-1
+# cp /data/p/[a-z]* /data/q/ && cd /data/q && chmod 755 *; echo QNXCI-END-2
+QNXCI-END-2
+# export COLUMNS=200; uname -a; secpolctl -s 2>/dev/null || true; echo QNXCI-END-3
+QNX noname 8.0.0 2024/12/01-16:49:11EST x86pc x86_64
+QNXCI-END-3
+# slay -f splintd vendor_can >/dev/null 2>&1; sleep 1; rm -f v.store; ./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/v.store & sleep 1; slay -f splintd; sleep 1; echo '# restart, same ruleset:'; ./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/v.store; echo rc=$?; echo QNXCI-END-4
+[1] 851970
+splintd: QSplintNX by MarianaCodebase; ruleset /data/q/patch-v3.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+# restart, same ruleset:
+splintd: rules /data/q/patch-v3.rules: line 0 col 0: rollback refused: version 3 is not newer than active 3
+rc=1
+QNXCI-END-4
+[1] + Done                 ./splintd -s /dev/ser2 -r /data/q/patch-v3.rule
+# slay -f splintd vendor_can >/dev/null 2>&1; sleep 1; ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; ./splintd -r /data/q/cve-demo-0042.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; ./fwdtest -p /dev/vendor_can; echo fwd_rc=$?; pidin -p vendor_can 2>&1 | tail -1; echo QNXCI-END-5
+[1] 909314
+[2] 921619
+splintd: QSplintNX by MarianaCodebase; ruleset /data/q/cve-demo-0042.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+fwdtest: SET_FILTER,  8 bytes           -> driver received 64 bytes (expected 8)  WRONG
+fwdtest: SET_FILTER, 40 bytes           -> driver received 64 bytes (expected 40)  WRONG
+fwdtest: size field 2048, 16 bytes sent -> No such process; driver status Bad file descriptor
+RESULT: FAIL (the driver did not survive the request)
+fwd_rc=1
+     pid tid name                         prio STATE          Blocked                     
+QNXCI-END-5
+[1] - Memory fault         ./vendor_can -p /dev/.splint/vendor_can > /dev/ (core dumped)
+# slay -f splintd vendor_can >/dev/null 2>&1; sleep 1; ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; BIN=/data/q ./splint-super.sh >/tmp/super.log 2>&1 & SUP=$!; sleep 2; ./splintctl reload /data/q/cve-demo-0042.rules; ./exploit -p /dev/vendor_can; echo '# splintd killed'; slay -s KILL splintd; sleep 3; tail -3 /tmp/super.log; ./exploit -p /dev/vendor_can; kill $SUP; slay -f splintd vendor_can >/dev/null 2>&1; sleep 1; echo QNXCI-END-6
+[1] 983042
+[3] 995347
+OK: rules activated
+TRIGGER: blocked (errno=1, Operation not permitted)
+# splintd killed
+[splint-super] start #2 Wed Dec  2 04:22:12 UTC 2026
+splintd: QSplintNX by MarianaCodebase; ruleset /data/q/empty.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+TRIGGER: driver crashed
+QNXCI-END-6
+[3] + Terminated           BIN=/data/q ./splint-super.sh > /tmp/super.log 
+[1] - Memory fault         ./vendor_can -p /dev/.splint/vendor_can > /dev/ (core dumped)
+[2]   Done                 ./splintd -r /data/q/cve-demo-0042.rules -m /de
+# QEMU: Terminated
+

@@ -11,8 +11,8 @@ syspage::hypinfo::flags=0x00000000
 ---> Starting fsevmgr
 # ---> Starting devb
 ---> Mounting file systems
-Pat---> Mounting file systems
-h=0 - Intel 82371SB
+Path=0 - Intel 82371SB---> Mounting file systems
+
  target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
  target=1 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
 Path=1 - Intel 82371SB
@@ -26,7 +26,7 @@ To exit QEMU, type <ctrl>a x
 [?7hProcess count:22
 Startup complete
 QNX noname 8.0.0 2024/12/01-16:49:11EST x86pc x86_64
-mkdir -p /data/p /data/q && mount -t dos /dev/hd1t6 /data/p; echo QNXCI-END-1
+rm -rf /data/q; mkdir -p /data/p /data/q && mount -t dos /dev/hd1t6 /data/p; echo QNXCI-END-1
 QNXCI-END-1
 # cp /data/p/[a-z]* /data/q/ && cd /data/q && chmod 755 *; echo QNXCI-END-2
 QNXCI-END-2
@@ -34,7 +34,7 @@ QNXCI-END-2
 QNX noname 8.0.0 2024/12/01-16:49:11EST x86pc x86_64
 QNXCI-END-3
 # on -T splintd_t ./splintd -s /dev/ser2 -r empty.rules -c /dev/splint/ctl & sleep 1; slay -f splintd; sleep 1; echo ok; echo QNXCI-END-4
-[1] 692226
+[1] 708610
 splintd: QSplintNX by MarianaCodebase; ruleset empty.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
 splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
 ok
@@ -44,10 +44,10 @@ QNXCI-END-4
 splintd: --min-signers must be 1..1 (keyring minimum..keys)
 rc=1
 QNXCI-END-5
-# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_demo.sh; echo QNXCI-END-6
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_demo.sh; echo QNXCI-END-6
 
 === 1. start the vendor driver on its private backend path ===
-vendor_can: pid=774167 serving /dev/.splint/vendor_can (filter table 64 bytes, guard-paged)
+vendor_can: pid=790549 serving /dev/.splint/vendor_can (filter table 64 bytes, guard-paged)
 
 === 2. put splintd in front, empty ruleset ===
 ls: /dev/vendor_can: Operation not permitted
@@ -55,8 +55,8 @@ ls: /dev/splint/ctl: Operation not permitted
 
 === 3. a normal client works through splintd ===
 can_client: connected to /dev/vendor_can (tx=0 rx=0 filters=0)
-can_client: sent=45 (+45/s) errors=0 last_errno=0 (none)
-can_client: sent=92 (+47/s) errors=0 last_errno=0 (none)
+can_client: sent=49 (+49/s) errors=0 last_errno=0 (none)
+can_client: sent=96 (+47/s) errors=0 last_errno=0 (none)
 can_client: done, sent=100 errors=0
 
 === 4. unpatched: the malformed message crashes the driver ===
@@ -70,7 +70,7 @@ OK: rules activated
 TRIGGER: blocked (errno=1, Operation not permitted)
 (exploit exit: 0)
 can_client: connected to /dev/vendor_can (tx=0 rx=0 filters=0)
-can_client: sent=10 (+10/s) errors=0 last_errno=0 (none)
+can_client: sent=15 (+15/s) errors=0 last_errno=0 (none)
 can_client: done, sent=50 errors=0
 
 === 7. what splintd saw ===
@@ -85,9 +85,9 @@ decided         165
   would block   0
 logged          1
 forward errors  6
-latency mean    105923 ns
-latency max     3489056 ns
-#1 28944001526 pid=892948 client=exploit op=devctl dcmd=0x80400505 len=200 declared=200 BLOCK reason=patch rule=CVE-DEMO-0042 line=3 lat=1252ns path=/dev/vendor_can
+latency mean    105721 ns
+latency max     2885063 ns
+#1 26722943516 pid=901141 client=exploit op=devctl dcmd=0x80400505 len=200 declared=200 BLOCK reason=patch rule=CVE-DEMO-0042 line=3 lat=808ns path=/dev/vendor_can
 
 === 8. secpol closes the bypass: the driver channel is unreachable directly ===
 # via splintd (allowed):
@@ -108,35 +108,37 @@ splintctl: cannot open /dev/splint/ctl: Operation not permitted
 
 === done ===
 QNXCI-END-6
-# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; on -T can_client_t ./fwdtest -p /dev/vendor_can; echo fwd_rc=$?; echo QNXCI-END-7
-[1] 1040386
-[2] 1056786
-splintd: QSplintNX by MarianaCodebase; ruleset empty.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r /data/q/cve-demo-0042.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; on -T can_client_t ./fwdtest -p /dev/vendor_can; echo fwd_rc=$?; echo QNXCI-END-7
+[1] 1048578
+[2] 1064978
+splintd: QSplintNX by MarianaCodebase; ruleset /data/q/cve-demo-0042.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
 splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
-fwdtest: table head[0..8)=bbbbbbbbbbbbbbbb tail[8..64) nonzero=0
-fwdtest: first tail bytes: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+fwdtest: SET_FILTER,  8 bytes           -> driver received 8 bytes (expected 8)  ok
+fwdtest: SET_FILTER, 40 bytes           -> driver received 40 bytes (expected 40)  ok
+fwdtest: size field 2048, 16 bytes sent -> driver received 16 bytes (expected 16)  ok
+fwdtest: table[0..16) = 0xCC, driver alive
 RESULT: PASS (forwarded message matches the inspected input)
 fwd_rc=0
 QNXCI-END-7
 # on -T can_client_t ./conctest same /dev/vendor_can 3000; echo QNXCI-END-8
 conctest same: 4 threads, one open of /dev/vendor_can, 3000 iterations each
-  15000 calls in 483 ms; errors send=0/0 read=0 status+seek=0
+  15000 calls in 409 ms; errors send=0/0 read=0 status+seek=0
   frames sent 6000, driver tx counter grew by 6000
 conctest same: PASS
 QNXCI-END-8
 # slay -f splintd vendor_can; sleep 1; echo stopped; echo QNXCI-END-9
 stopped
 QNXCI-END-9
-[2] + Done                 on -T splintd_t ./splintd -r empty.rules -m /de
+[2] + Done                 on -T splintd_t ./splintd -r /data/q/cve-demo-0
 [1] - Terminated           on -T vendor_can_t ./vendor_can -p /dev/.splint
-# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_stockdrv.sh; echo QNXCI-END-10
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_stockdrv.sh; echo QNXCI-END-10
 
 === 1. the protected driver is the stock one from the boot image ===
      pid Arguments
    77829 devc-ser8250 -e 
 -r-xr-xr-x  1 root root 77824 2026-11-20 18:16 /proc/boot/devc-ser8250
-crw-rw-rw-  1 25 25 3,   1 2026-12-02 03:54 /dev/ser1
-crw-rw-rw-  1 25 25 3,   2 2026-12-02 03:54 /dev/ser2
+crw-rw-rw-  1 25 25 3,   1 2026-12-02 04:31 /dev/ser1
+crw-rw-rw-  1 25 25 3,   2 2026-12-02 04:31 /dev/ser2
 driver pid: 77829 (started by the image, not by this script)
 
 === 2. baseline, no splintd: the driver accepts line changes ===
@@ -186,10 +188,10 @@ decided         7
   would block   0
 logged          2
 forward errors  0
-latency mean    3447874 ns
-latency max     7603865 ns
-#1 38951835526 pid=1249300 client=sertest op=devctl dcmd=0x804c7414 len=76 declared=76 BLOCK reason=patch rule=SER2-LOCK-TCSANOW line=20 lat=672ns path=/dev/ser2
-#2 38969735334 pid=1249300 client=sertest op=devctl dcmd=0x80040314 len=4 declared=4 BLOCK reason=patch rule=SER2-LOCK-MODEM line=38 lat=1312ns path=/dev/ser2
+latency mean    2940153 ns
+latency max     6607176 ns
+#1 36512869865 pid=1257492 client=sertest op=devctl dcmd=0x804c7414 len=76 declared=76 BLOCK reason=patch rule=SER2-LOCK-TCSANOW line=20 lat=670ns path=/dev/ser2
+#2 36525820380 pid=1257492 client=sertest op=devctl dcmd=0x80040314 len=4 declared=4 BLOCK reason=patch rule=SER2-LOCK-MODEM line=38 lat=992ns path=/dev/ser2
 
 === 7. the driver was never restarted ===
 driver pid before: 77829  now: 77829
@@ -212,29 +214,29 @@ sertest: PASS
 STOCKDRV_RC=0
 QNXCI-END-10
 # on -T splintd_t ./splintd -s /dev/ser2 -r stock-ser2.rules -c /dev/splint/ctl & sleep 1; on -T ser_client_t ./conctest hol /dev/ser2; slay -f splintd; sleep 1; echo QNXCI-END-11
-[1] 1396738
+[1] 1404930
 splintd: QSplintNX by MarianaCodebase; ruleset stock-ser2.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
 splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
-  child 1421332: blocking in read() on /dev/ser2
-  second open: tcgetattr answered in 0.0 ms, write answered in 7.1 ms
+  child 1429524: blocking in read() on /dev/ser2
+  second open: tcgetattr answered in 0.1 ms, write answered in 5.5 ms
   blocked child reaped after SIGKILL
-  after the kill: tcgetattr answered in 0.1 ms
+  after the kill: tcgetattr answered in 0.0 ms
 conctest hol: PASS (independent open not blocked, path after kill ok)
 QNXCI-END-11
 [1] + Done                 on -T splintd_t ./splintd -s /dev/ser2 -r stock
-# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -H -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; echo '# through splintd:'; on -T can_client_t ./conctest unblock /dev/vendor_can; slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; echo QNXCI-END-12
-[1] 1466370
-[2] 1482770
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -H -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; echo '# through splintd:'; on -T can_client_t ./conctest unblock /dev/vendor_can; slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; echo QNXCI-END-12
+[1] 1474562
+[2] 1490962
 splintd: QSplintNX by MarianaCodebase; ruleset empty.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
 splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
 # through splintd:
 conctest unblock: /dev/vendor_can
   1. a held request, the caller interrupted by SIGALRM after 1 s
-  child: TEST_HOLD returned Interrupted function call after 1033 ms
+  child: TEST_HOLD returned Interrupted function call after 1018 ms
   2. a held request whose caller is killed
   killed child reaped
   3. the next hold is accepted (not EBUSY) and interrupted again
-  child: TEST_HOLD returned Interrupted function call after 1008 ms
+  child: TEST_HOLD returned Interrupted function call after 1199 ms
 conctest unblock: PASS (signal passed through, kill released the driver)
 QNXCI-END-12
 [2] + Done                 on -T splintd_t ./splintd -r empty.rules -m /de
@@ -243,7 +245,7 @@ QNXCI-END-12
 prepared
 QNXCI-END-13
 # on -T splintd_t ./splintd -s /dev/ser2 -r patch-v2.rules -c /dev/splint/ctl --version-store /data/q/ver.store & sleep 1; echo up; echo QNXCI-END-14
-[1] 1589250
+[1] 1597442
 splintd: QSplintNX by MarianaCodebase; ruleset patch-v2.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
 splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
 up
@@ -264,36 +266,73 @@ QNXCI-END-17
 OK: rules activated
 QNXCI-END-18
 # ls -l cosigned.rules.sig; on -T splintctl_t ./splintctl reload /data/q/cosigned.rules; echo QNXCI-END-19
--rwxr-xr-x  1 root root 128 2026-12-02 03:54 cosigned.rules.sig
+-rwxr-xr-x  1 root root 128 2026-12-02 04:31 cosigned.rules.sig
 OK: rules activated
 QNXCI-END-19
 # cat ver.store; slay -f splintd; sleep 1; echo QNXCI-END-20
 4
+sha512 92b123c8531f0c7024b556268ec5729e0b6b3f6b03c28bbc071e927103aa43924bc471f39fb8acce2feb766f230aace59b76e3981f1669bf1a968e1a345deb43
+path /data/q/cosigned.rules
 QNXCI-END-20
 [1] + Done                 on -T splintd_t ./splintd -s /dev/ser2 -r patch
-# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 N=100000 ./run_bench.sh; echo QNXCI-END-21
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; rm -f ver2.store; on -T splintd_t ./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/ver2.store & sleep 1; slay -f splintd; sleep 1; echo '# restart, same ruleset:'; on -T splintd_t ./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/ver2.store & sleep 1; slay -f splintd; sleep 1; echo '# restart, another signed ruleset with version 3:'; on -T splintd_t ./splintd -s /dev/ser2 -r /data/q/patch-v3b.rules -c /dev/splint/ctl --version-store /data/q/ver2.store; echo rc=$?; cat ver2.store; echo QNXCI-END-21
+[1] 1736706
+splintd: QSplintNX by MarianaCodebase; ruleset /data/q/patch-v3.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+# restart, same ruleset:
+[2] 1773570
+splintd: QSplintNX by MarianaCodebase; ruleset /data/q/patch-v3.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+# restart, another signed ruleset with version 3:
+splintd: rules /data/q/patch-v3b.rules: line 0 col 0: rollback refused: version 3 is not newer than active 3
+rc=1
+3
+sha512 c537cf47e09c11e8c94f171a644937947e2a1ae56ea7c8c5ad8494f48555a3d1be05603e1a60252ab780e8fe1131bebbf90f4036e8c59ec22cc573481872efea
+path /data/q/patch-v3.rules
+QNXCI-END-21
+[2] + Done                 on -T splintd_t ./splintd -s /dev/ser2 -r /data
+[1] - Done                 on -T splintd_t ./splintd -s /dev/ser2 -r /data
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; rm -f splintd.vstore; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; TYPE=splintd_t BIN=/data/q ./splint-super.sh >/tmp/super.log 2>&1 & SUP=$!; sleep 2; on -T splintctl_t ./splintctl reload /data/q/cve-demo-0042.rules; on -T exploit_t ./exploit -p /dev/vendor_can; echo '# splintd killed'; slay -s KILL splintd; sleep 3; tail -5 /tmp/super.log; on -T exploit_t ./exploit -p /dev/vendor_can; on -T splintctl_t ./splintctl stats | head -3; kill $SUP; slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; echo QNXCI-END-22
+[1] 1855490
+[2] 1871890
+OK: rules activated
+TRIGGER: blocked (errno=1, Operation not permitted)
+# splintd killed
+[splint-super] splintd exited rc=137; respawning in 1s
+[splint-super] start #2 Wed Dec  2 04:32:26 UTC 2026
+splintd: resuming /data/q/cve-demo-0042.rules (active ruleset recorded in /data/q/splintd.vstore)
+splintd: QSplintNX by MarianaCodebase; ruleset /data/q/cve-demo-0042.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+TRIGGER: blocked (errno=1, Operation not permitted)
+mode            enforce
+patches         1
+profiles        0
+QNXCI-END-22
+[2] + Terminated           TYPE=splintd_t BIN=/data/q ./splint-super.sh > 
+[1] - Terminated           on -T vendor_can_t ./vendor_can -p /dev/.splint
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 N=100000 ./run_bench.sh; echo QNXCI-END-23
 
 === start driver (relocated) and splintd, empty ruleset ===
 ls: /dev/vendor_can: Operation not permitted
 
 === measure per-message latency (n=100000, SCHED_FIFO prio=20) ===
-# cycles_per_sec=3194454655 n=100000 warmup=2000 policy=SCHED_FIFO prio=20
+# cycles_per_sec=3484508231 n=100000 warmup=2000 policy=SCHED_FIFO prio=20
 path,op,n,errors,min_ns,p50_ns,p99_ns,max_ns
-/dev/vendor_can,get_status,100000,0,6912,35011,185241,10748848
-/dev/vendor_can,set_filter,100000,0,6992,35201,182019,1616617
+/dev/vendor_can,get_status,100000,0,6032,31325,159080,1961404
+/dev/vendor_can,set_filter,100000,0,6067,31325,157705,1842294
 
 # per-path percentile difference (public - backend), ns
 # get_status n/a (need both series)
 # set_filter n/a (need both series)
 
 === done ===
-QNXCI-END-21
-# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_fail.sh; echo QNXCI-END-22
+QNXCI-END-23
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_fail.sh; echo QNXCI-END-24
 
 === A. relocated mode: crash fails CLOSED ===
 # client works through splintd:
 can_client: done, sent=10 errors=0
-# killing splintd (pid 1859607)
+# killing splintd (pid 2203672)
 # public node after crash:
 ls: /dev/vendor_can: No such file or directory
 # client on the public node:
@@ -306,60 +345,60 @@ vendor_can
 can_client: done, sent=10 errors=0
 
 === C. supervised: the crash becomes a short gap ===
-# supervised splintd pid=2138135; node up:
+# supervised splintd pid=2482199; node up:
 ls: /dev/vendor_can: Operation not permitted
 # killed; waiting for respawn...
-# node back, new pid=2220055:
+# node back, new pid=2564119:
 ls: /dev/vendor_can: Operation not permitted
 can_client: done, sent=10 errors=0
 
 === B. shadow mode: crash fails OPEN (re-exposes the driver) ===
 # patch loaded; attack blocked while splintd is up:
 TRIGGER: cannot open /dev/vendor_can: Operation not permitted
-# killing splintd (pid 2347029)
+# killing splintd (pid 2691090)
 # public node still present (the driver's own attach):
 ls: /dev/vendor_can: No such file or directory
 # the same attack now reaches the driver directly:
 TRIGGER: cannot open /dev/vendor_can: Operation not permitted
 
 === done ===
-QNXCI-END-22
-# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_watchdog.sh; echo QNXCI-END-23
+QNXCI-END-24
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; SECPOL=1 ./run_watchdog.sh; echo QNXCI-END-25
 
 === 1. driver + supervised splintd + liveness watchdog ===
-splintd pid=2617369; control channel answers:
+splintd pid=2969625; control channel answers:
   ping OK
 
 === 2. wedge splintd (SIGSTOP): alive but not answering ===
-sent SIGSTOP to 2617369; a ping now hangs (watchdog will time it out)
+sent SIGSTOP to 2969625; a ping now hangs (watchdog will time it out)
 
 === 3. watchdog detects the stall and forces a respawn ===
 --- watchdog log ---
 [watchdog] missed ping 1/2
 [watchdog] missed ping 2/2
-[watchdog] splintd (2617369) unresponsive; forcing respawn
-new splintd pid=2547730 (was 2617369)
+[watchdog] splintd (2969625) unresponsive; forcing respawn
+new splintd pid=2891794 (was 2969625)
 
 === 4. recovered: control channel answers again ===
   ping OK
 ls: /dev/vendor_can: Operation not permitted
 
 === done ===
-QNXCI-END-23
-# ls /dev/secpolgenerate; pidin -p secpolgenerate 2>&1 | tail -1; echo QNXCI-END-24
+QNXCI-END-25
+# ls /dev/secpolgenerate; pidin -p secpolgenerate 2>&1 | tail -1; echo QNXCI-END-26
 ls: /dev/secpolgenerate: No such file or directory
      pid tid name                         prio STATE          Blocked                     
-QNXCI-END-24
-# slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; ./can_client -p /dev/vendor_can -n 1; echo rc=$?; ./can_client -p /dev/.splint/vendor_can -n 1; echo rc=$?; slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; echo QNXCI-END-25
-[1] 3383298
-[2] 3428375
+QNXCI-END-26
+# slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; ./can_client -p /dev/vendor_can -n 1; echo rc=$?; ./can_client -p /dev/.splint/vendor_can -n 1; echo rc=$?; slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; echo QNXCI-END-27
+[1] 3698690
+[2] 3751957
 splintd: QSplintNX by MarianaCodebase; ruleset empty.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
 splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
 can_client: open(/dev/vendor_can): Operation not permitted
 rc=1
 can_client: open(/dev/.splint/vendor_can): Operation not permitted
 rc=1
-QNXCI-END-25
+QNXCI-END-27
 [2] + Done                 on -T splintd_t ./splintd -r empty.rules -m /de
 [1] - Terminated           on -T vendor_can_t ./vendor_can -p /dev/.splint
 # QEMU: Terminated
