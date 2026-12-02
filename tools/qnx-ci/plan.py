@@ -94,9 +94,9 @@ PLAN = [
    "expect": [r"4\. recovered[\s\S]*ping OK"]},
 
 ] + ([
-  {"name": "secure image: the policy is enforced",
-   "cmd": "secpolctl -s 2>&1 | head -5; ls /dev/secpolgenerate 2>&1 | head -2",
-   "expect": [], "forbid": [r"\bpolicy\b.*\bdevelop\b"]},
+  {"name": "secure image: no policy generation running (uncovered actions are denied)",
+   "cmd": "ls /dev/secpolgenerate; pidin -p secpolgenerate 2>&1 | tail -1",
+   "expect": [r"/dev/secpolgenerate: No such file"]},
   {"name": "secure image: the untyped shell cannot use the protected device",
    "cmd": CLEAN + T("vendor_can_t", "./vendor_can -p /dev/.splint/vendor_can") + " >/dev/null 2>&1 & sleep 1; "
           + T("splintd_t", "./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl") + " & sleep 1; "
