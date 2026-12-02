@@ -1,21 +1,25 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * fwdtest - on-target regression for the devctl forwarding tail (finding: the
- * reusable backend buffer was not cleared, so bytes past the inspected input
- * could reach the driver). Run it THROUGH splintd on the public path.
+ * fwdtest - on-target check that the driver receives exactly the bytes splintd
+ * inspected. Run it THROUGH splintd on the public path.
  *
- * VCAN_DCMD_SET_FILTER is declared with a 64-byte data type, so its dcmd size
- * hint is 64 and splintd forwards a 64-byte devctl to the driver even when the
- * client sends fewer bytes. The driver copies all 64 into its filter table.
- * So:
- *   1. SET_FILTER with 40 bytes of 0xAA  -> table[0..40) = 0xAA
- *   2. SET_FILTER with  8 bytes of 0xBB  -> table[0..8)  = 0xBB, and the tail
- *      [8..64) must be whatever splintd put there, NOT leftover 0xAA from step 1.
- *   3. GET_FILTER and check: table[0..8) == 0xBB and table[8..64) == 0x00.
+ * vendor_can copies a SET_FILTER payload into its 64-byte table and records how
+ * many 8-byte filters it received (GET_STATUS.filters = bytes received / 8), so
+ * the driver itself reports the length that reached it.
  *
- * Before the fix, splintd forwarded the reused buffer, so table[8..40) came
- * back 0xAA (data from the previous request that no rule inspected). After the
- * fix splintd zeroes the tail, so [8..64) is 0x00. Exit 0 on pass, 1 on fail.
+ *   1. SET_FILTER with  8 bytes of 0xBB -> the driver must report 1 filter.
+ *      SET_FILTER is declared with a 64-byte type, so its command carries a
+ *      size field of 64; a splintd that sized the forward by that field sent
+ *      64 bytes (8 filters) although only 8 were inspected.
+ *   2. SET_FILTER with 40 bytes of 0xAA -> 5 filters.
+ *   3. The size-field trick: the same command code with a size field of 2048
+ *      and a 16-byte payload of 0xCC. Rules see len=16, so a patch that blocks
+ *      len > 64 lets it through; the driver must also get 16 bytes (2 filters).
+ *      If it got 2048 it would copy them into its 64-byte table and crash,
+ *      which is CVE-DEMO-0042 reached around its own patch.
+ *   4. The driver is still alive and its table starts with the 16 bytes of 0xCC.
+ *
+ * Exit 0 on pass, 1 on fail, 2 on setup errors.
  */
 #include <errno.h>
 #include <stdio.h>
@@ -28,58 +32,63 @@
 
 #include "vendor_can_api.h"
 
+/* SET_FILTER's code with a size field of 2048 instead of 64. */
+#define BIG_SIZE_SET_FILTER ((int)(DEVDIR_TO | (2048u << 16) | VCAN_SHORT_SET_FILTER))
+
+static int filters(int fd, uint32_t *out)
+{
+    vcan_status_t st;
+    int r = devctl(fd, VCAN_DCMD_GET_STATUS, &st, sizeof st, NULL);
+    if (r == EOK) *out = st.filters;
+    return r;
+}
+
 int main(int argc, char **argv)
 {
     const char *path = VCAN_PUBLIC_PATH;
-    int c;
+    int c, fails = 0;
     while ((c = getopt(argc, argv, "p:")) != -1) {
         if (c == 'p') path = optarg;
         else { fprintf(stderr, "usage: %s [-p path]\n", argv[0]); return 2; }
     }
-
     int fd = open(path, O_RDWR);
     if (fd < 0) { fprintf(stderr, "fwdtest: open %s: %s\n", path, strerror(errno)); return 2; }
 
-    uint8_t buf[VCAN_FILTER_TABLE_BYTES];
-
-    /* 1. prime the table with 0xAA over 40 bytes */
-    memset(buf, 0xAA, sizeof buf);
-    if (devctl(fd, VCAN_DCMD_SET_FILTER, buf, 40, NULL) != EOK) {
-        fprintf(stderr, "fwdtest: SET_FILTER(0xAA,40) failed\n"); return 2;
+    uint8_t buf[2048];
+    uint32_t n = 0;
+    struct { const char *what; int dcmd; size_t len; uint8_t fill; uint32_t expect; } step[] = {
+        { "SET_FILTER,  8 bytes          ", VCAN_DCMD_SET_FILTER,  8, 0xBB, 1 },
+        { "SET_FILTER, 40 bytes          ", VCAN_DCMD_SET_FILTER, 40, 0xAA, 5 },
+        { "size field 2048, 16 bytes sent", BIG_SIZE_SET_FILTER,  16, 0xCC, 2 },
+    };
+    for (unsigned i = 0; i < sizeof step / sizeof step[0]; i++) {
+        memset(buf, step[i].fill, sizeof buf);
+        int r = devctl(fd, step[i].dcmd, buf, step[i].len, NULL);
+        int s = filters(fd, &n);
+        if (r != EOK || s != EOK) {
+            printf("fwdtest: %s -> %s; driver status %s\n", step[i].what,
+                   r == EOK ? "EOK" : strerror(r), s == EOK ? "ok" : strerror(s));
+            printf("RESULT: FAIL (the driver did not survive the request)\n");
+            return 1;
+        }
+        int ok = n == step[i].expect;
+        printf("fwdtest: %s -> driver received %u bytes (expected %u)  %s\n", step[i].what,
+               n * 8, step[i].expect * 8, ok ? "ok" : "WRONG");
+        fails += !ok;
     }
 
-    /* 2. short SET_FILTER of 0xBB over 8 bytes */
-    memset(buf, 0xBB, sizeof buf);
-    if (devctl(fd, VCAN_DCMD_SET_FILTER, buf, 8, NULL) != EOK) {
-        fprintf(stderr, "fwdtest: SET_FILTER(0xBB,8) failed\n"); return 2;
-    }
-
-    /* 3. read the table back */
-    memset(buf, 0x11, sizeof buf);
-    if (devctl(fd, VCAN_DCMD_GET_FILTER, buf, sizeof buf, NULL) != EOK) {
-        fprintf(stderr, "fwdtest: GET_FILTER failed\n"); return 2;
+    memset(buf, 0x11, VCAN_FILTER_TABLE_BYTES);
+    if (devctl(fd, VCAN_DCMD_GET_FILTER, buf, VCAN_FILTER_TABLE_BYTES, NULL) != EOK) {
+        printf("RESULT: FAIL (GET_FILTER failed)\n"); return 1;
     }
     close(fd);
+    int head_ok = 1;
+    for (int i = 0; i < 16; i++) head_ok &= buf[i] == 0xCC;
+    printf("fwdtest: table[0..16) %s, driver alive\n", head_ok ? "= 0xCC" : "WRONG");
+    fails += !head_ok;
 
-    int leaked = 0, bad_head = 0;
-    for (int i = 0; i < 8; i++)
-        if (buf[i] != 0xBB) bad_head++;
-    for (int i = 8; i < (int)VCAN_FILTER_TABLE_BYTES; i++)
-        if (buf[i] != 0x00) leaked++;
-
-    printf("fwdtest: table head[0..8)=");
-    for (int i = 0; i < 8; i++) printf("%02x", buf[i]);
-    printf(" tail[8..64) nonzero=%d\n", leaked);
-    printf("fwdtest: first tail bytes:");
-    for (int i = 8; i < 24; i++) printf(" %02x", buf[i]);
-    printf("\n");
-
-    if (bad_head) {
-        printf("RESULT: FAIL (head not forwarded: expected 0xBB)\n");
-        return 1;
-    }
-    if (leaked) {
-        printf("RESULT: FAIL (%d uninspected bytes reached the driver)\n", leaked);
+    if (fails) {
+        printf("RESULT: FAIL (the driver did not receive exactly the inspected bytes)\n");
         return 1;
     }
     printf("RESULT: PASS (forwarded message matches the inspected input)\n");

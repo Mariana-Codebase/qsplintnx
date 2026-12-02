@@ -50,6 +50,7 @@
 
 #include "splint/splint_sig.h"
 #include "splint/splint_pubkey.h"   /* SPLINT_TRUSTED_KEYS, compiled in */
+#include "sha512.h"                  /* crypto_hash_sha512 (third_party/ed25519-ref) */
 
 /* A production build must not trust the public demo key: its secret half is in
  * the repository, so anyone could sign a ruleset this splintd would accept. */
@@ -106,10 +107,29 @@ static pthread_mutex_t g_load_lock = PTHREAD_MUTEX_INITIALIZER;
  * fuses, a TPM NV counter); the file closes the accidental-reset hole and
  * raises the bar, which is stated honestly rather than overclaimed. */
 static uint64_t g_active_version = 0;
-static const char *g_version_store = NULL;   /* path for the persisted counter */
+static const char *g_version_store = NULL;   /* path for the persisted state */
 
-/* Read the persisted anti-rollback floor, if a store is configured. Best
- * effort: a missing or unreadable file leaves the floor at 0. */
+/* The active ruleset itself: SHA-512 of its exact bytes and its absolute path.
+ * Guarded by g_load_lock. The hash lets the SAME signed ruleset be activated
+ * again at its own version (a restart, a SIGHUP) while any other ruleset still
+ * has to be newer; the path lets --resume start from it after a crash. */
+static unsigned char g_active_hash[crypto_hash_sha512_BYTES];
+static int           g_active_hash_known = 0;
+static char          g_stored_path[256];      /* from the store, for --resume */
+
+static int hexval(int c)
+{
+    return (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : -1;
+}
+
+/* Read the persisted state, if a store is configured. The file is
+ *
+ *     <version floor>
+ *     sha512 <128 hex digits of the active ruleset>
+ *     path <absolute path of the active ruleset>
+ *
+ * A store with only the first line (older splintd) still sets the floor.
+ * Best effort: a missing or unreadable file leaves everything unset. */
 static void version_store_load(void)
 {
     if (g_version_store == NULL)
@@ -118,16 +138,31 @@ static void version_store_load(void)
     if (f == NULL)
         return;                                /* first run: no floor yet */
     unsigned long long v = 0;
-    if (fscanf(f, "%llu", &v) == 1)
+    char line[320];
+    if (fgets(line, sizeof line, f) != NULL && sscanf(line, "%llu", &v) == 1)
         g_active_version = (uint64_t)v;
+    while (fgets(line, sizeof line, f) != NULL) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (strncmp(line, "sha512 ", 7) == 0 && strlen(line + 7) == 2 * crypto_hash_sha512_BYTES) {
+            int ok = 1;
+            for (unsigned i = 0; i < crypto_hash_sha512_BYTES && ok; i++) {
+                int hi = hexval(line[7 + 2 * i]), lo = hexval(line[8 + 2 * i]);
+                if (hi < 0 || lo < 0) ok = 0;
+                else g_active_hash[i] = (unsigned char)(hi << 4 | lo);
+            }
+            g_active_hash_known = ok;
+        } else if (strncmp(line, "path ", 5) == 0) {
+            snprintf(g_stored_path, sizeof g_stored_path, "%s", line + 5);
+        }
+    }
     fclose(f);
 }
 
-/* Persist the new floor atomically (write a temp file, then rename over the
- * target) so a crash mid-write cannot leave a truncated counter. Called under
- * g_load_lock. Best effort: a write failure is logged, not fatal -- the
- * in-memory floor still holds for this daemon lifetime. */
-static void version_store_save(uint64_t v)
+/* Persist the state atomically (write a temp file, then rename over the
+ * target) so a crash mid-write cannot leave a truncated store. Called under
+ * g_load_lock after every activation. Best effort: a write failure is logged,
+ * not fatal -- the in-memory state still holds for this daemon lifetime. */
+static void version_store_save(const char *active_path)
 {
     if (g_version_store == NULL)
         return;
@@ -140,7 +175,15 @@ static void version_store_save(uint64_t v)
                 tmp, strerror(errno));
         return;
     }
-    int ok = (fprintf(f, "%llu\n", (unsigned long long)v) > 0);
+    int ok = (fprintf(f, "%llu\n", (unsigned long long)g_active_version) > 0);
+    if (g_active_hash_known) {
+        ok = ok && fputs("sha512 ", f) >= 0;
+        for (unsigned i = 0; i < crypto_hash_sha512_BYTES; i++)
+            ok = ok && fprintf(f, "%02x", g_active_hash[i]) > 0;
+        ok = ok && fputc('\n', f) != EOF;
+    }
+    if (active_path != NULL && active_path[0] == '/')
+        ok = ok && fprintf(f, "path %s\n", active_path) > 0;
     if (fclose(f) != 0)
         ok = 0;
     if (ok && rename(tmp, g_version_store) != 0) {
@@ -168,6 +211,8 @@ static iofunc_mount_t         g_mount;
 /* Signatures a ruleset needs from distinct trusted keys. Starts at the
  * compiled-in SPLINT_MIN_SIGNERS; --min-signers can raise it, never lower it. */
 static unsigned g_min_signers = SPLINT_MIN_SIGNERS;
+/* --resume: start from the active ruleset recorded in the version store. */
+static int g_resume = 0;
 /* Key ids that signed the last ruleset that passed, for the startup log. */
 static char g_last_signers[SPLINT_MAX_KEYS * SPLINT_KEY_ID_MAX];
 
@@ -298,6 +343,14 @@ int splintd_load_rules(const char *path, splint_parse_error_t *err)
         return -1;                 /* err filled; running ruleset untouched */
     }
 
+    unsigned char hash[crypto_hash_sha512_BYTES];
+    crypto_hash_sha512(hash, (const unsigned char *)buf, total);
+
+    /* Absolute path of what is being activated, for SIGHUP and the store. */
+    char abspath[256];
+    if (realpath(path, abspath) == NULL)
+        snprintf(abspath, sizeof abspath, "%s", path);
+
     splint_ruleset_t *rs = NULL;
     int rc = splint_rules_parse(buf, total, &rs, err);
     free(buf);
@@ -326,7 +379,14 @@ int splintd_load_rules(const char *path, splint_parse_error_t *err)
      * integrity-protected. Once a versioned ruleset is active, refuse any
      * ruleset that does not advance the version, including an unversioned one:
      * a valid signature proves authenticity, not that the policy is current. */
-    if (g_active_version > 0 && version <= g_active_version) {
+    /* The one exception: the very ruleset that set the floor, byte for byte
+     * (same SHA-512), may be activated again at its own version. That is a
+     * restart or a SIGHUP of the current policy, not a rollback; any other
+     * ruleset at that version is still refused. */
+    int same_as_active = g_active_hash_known &&
+                         memcmp(hash, g_active_hash, sizeof hash) == 0;
+    if (g_active_version > 0 && version <= g_active_version &&
+        !(version == g_active_version && same_as_active)) {
         pthread_mutex_unlock(&g_load_lock);
         if (err != NULL) {
             if (version == 0)
@@ -392,10 +452,13 @@ int splintd_load_rules(const char *path, splint_parse_error_t *err)
     __atomic_store_n(&g_active_npatch,   npatch,   __ATOMIC_RELAXED);
     __atomic_store_n(&g_active_nprofile, nprofile, __ATOMIC_RELAXED);
     __atomic_store_n(&g_active_seq,      seq + 1u, __ATOMIC_RELEASE);   /* even: done */
-    if (version > g_active_version) {
+    if (version > g_active_version)
         g_active_version = version;    /* ratchet forward; never decreases */
-        version_store_save(g_active_version);   /* persist the new floor */
-    }
+    memcpy(g_active_hash, hash, sizeof hash);
+    g_active_hash_known = 1;
+    /* SIGHUP re-reads the ruleset that is active now, not the startup one. */
+    snprintf(g_splintd.rules_path, sizeof g_splintd.rules_path, "%s", abspath);
+    version_store_save(abspath);       /* floor, hash and path of the active ruleset */
 
     pthread_mutex_unlock(&g_load_lock);
     return 0;
@@ -410,12 +473,14 @@ static void usage(const char *argv0)
     fprintf(stderr,
         "usage: %s -r <rules> [-m <public>=<backend>]... [-s <public>]...\n"
         "          [-c <ctlpath>] [-t <threads>] [-v] [--no-verify]\n"
-        "          [--version-store <path>] [--min-signers <n>]\n"
+        "          [--version-store <path> [--resume]] [--min-signers <n>]\n"
         "  rulesets must carry valid Ed25519 signatures (<rules>.sig) from\n"
         "  at least SPLINT_MIN_SIGNERS keys of the compiled-in keyring;\n"
         "  --min-signers can raise that number, never lower it;\n"
         "  --no-verify disables signature checking (development only)\n"
-        "  --version-store persists the anti-rollback version across restarts\n",
+        "  --version-store persists the anti-rollback version, and the hash and\n"
+        "  path of the active ruleset, across restarts; --resume starts from\n"
+        "  that ruleset (the same ruleset may always be activated again)\n",
         argv0);
 }
 
@@ -528,6 +593,7 @@ int main(int argc, char **argv)
         { "version",       no_argument,       NULL, 'Q' },
         { "version-store", required_argument, NULL, 'S' },
         { "min-signers",   required_argument, NULL, 'K' },
+        { "resume",        no_argument,       NULL, 'R' },
         { NULL, 0, NULL, 0 }
     };
     while ((opt = getopt_long(argc, argv, "r:m:s:c:t:v", longopts, NULL)) != -1) {
@@ -540,6 +606,7 @@ int main(int argc, char **argv)
         case 'v': g_splintd.verbose++; break;
         case 'N': g_verify_rules = 0; break;
         case 'S': g_version_store = optarg; break;
+        case 'R': g_resume = 1; break;
         case 'K': {
             long k = strtol(optarg, NULL, 10);
             if (k < (long)SPLINT_MIN_SIGNERS || k > (long)SPLINT_TRUSTED_NKEYS) {
@@ -581,6 +648,17 @@ int main(int argc, char **argv)
     /* Load the persisted anti-rollback floor before the first ruleset, so a
      * restart cannot be used to reinstate a ruleset older than the last one. */
     version_store_load();
+
+    /* --resume: start from the ruleset that was active when the store was last
+     * written (after a crash, the patch loaded with splintctl, not the startup
+     * file). It still goes through the signature and version checks; only the
+     * exact active ruleset, or a newer one, can pass them. */
+    if (g_resume && g_stored_path[0] != '\0' && access(g_stored_path, R_OK) == 0) {
+        fprintf(stderr, "splintd: resuming %s (active ruleset recorded in %s)\n",
+                g_stored_path, g_version_store);
+        rules = g_stored_path;
+        snprintf(g_splintd.rules_path, sizeof g_splintd.rules_path, "%s", rules);
+    }
 
     splint_parse_error_t perr;
     if (splintd_load_rules(rules, &perr) != 0) {

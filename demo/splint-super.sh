@@ -16,22 +16,29 @@
 # Environment:
 #   BIN     directory with the binaries (default: the script's dir)
 #   TYPE    secpol type to start splintd under via `on -T` (default: none)
-#   RULES   initial ruleset file (default: empty.rules)
+#   RULES   ruleset for the very first start (default: empty.rules)
+#   VSTORE  splintd version store (default: $BIN/splintd.vstore). splintd records
+#           there the version floor and the hash and path of the ruleset that is
+#           active, and every start uses --resume, so a respawn comes back with
+#           the patch that was loaded at run time (splintctl reload), not with
+#           RULES. Delete the file to start over from RULES.
 #   MAP     splintd -m mapping (default: /dev/vendor_can=/dev/.splint/vendor_can)
 #   CTL     control node (default: /dev/splint/ctl)
 #   BACKOFF seconds to wait between respawns (default: 1)
 #
 BIN=${BIN:-$(cd "$(dirname "$0")" && pwd)}   # absolute: see docs/qemu-validation.md
 RULES=${RULES:-$BIN/empty.rules}
+VSTORE=${VSTORE:-$BIN/splintd.vstore}
 MAP=${MAP:-/dev/vendor_can=/dev/.splint/vendor_can}
 CTL=${CTL:-/dev/splint/ctl}
 BACKOFF=${BACKOFF:-1}
 
 run() {
     if [ -n "$TYPE" ]; then
-        on -T "$TYPE" "$BIN/splintd" -r "$RULES" -m "$MAP" -c "$CTL"
+        on -T "$TYPE" "$BIN/splintd" -r "$RULES" -m "$MAP" -c "$CTL" \
+            --version-store "$VSTORE" --resume
     else
-        "$BIN/splintd" -r "$RULES" -m "$MAP" -c "$CTL"
+        "$BIN/splintd" -r "$RULES" -m "$MAP" -c "$CTL" --version-store "$VSTORE" --resume
     fi
 }
 

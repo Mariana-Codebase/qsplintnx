@@ -61,6 +61,10 @@ sed 's/^version 3$/version 4/' demo/rules/patch-v3.rules > "$P/cosigned.rules"
 build/host/splint-sign sign demo/keys/demo.key "$P/cosigned.rules" 2>/dev/null
 build/host/splint-sign keygen "$WORK/cosigner" 2>/dev/null
 build/host/splint-sign sign --append "$WORK/cosigner.key" "$P/cosigned.rules" 2>/dev/null
+# Same version as patch-v3, different bytes, validly signed: must still be
+# refused once patch-v3 has set the floor.
+{ cat demo/rules/patch-v3.rules; echo "# same version, different bytes"; } > "$P/patch-v3b.rules"
+build/host/splint-sign sign demo/keys/demo.key "$P/patch-v3b.rules" 2>/dev/null
 ls "$P" | wc -l | sed 's/^/   files: /'
 
 echo "== target ($MODE image: $IMAGE)"

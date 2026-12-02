@@ -445,11 +445,13 @@ static int io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb_
     /* Size hint encoded in the command (sizeof(data) field, 13 bits). */
     size_t size_hint = ((size_t)((uint32_t)dcmd >> 16)) & 0x1FFFu;
 
-    size_t buf_cap = in_real;
-    if (out_cap   > buf_cap) buf_cap = out_cap;
-    if (size_hint > buf_cap) buf_cap = size_hint;
-    if (buf_cap > SPLINTD_IOBUF_MAX)
-        buf_cap = SPLINTD_IOBUF_MAX;
+    /* Space the driver may answer into: what the client can receive, or the
+     * command's own size if that is larger. This is reply space only; what
+     * the driver is SENT is exactly the in_real bytes the engine inspects. */
+    size_t reply_cap = out_cap;
+    if (size_hint > reply_cap) reply_cap = size_hint;
+    if (reply_cap > SPLINTD_IOBUF_MAX)
+        reply_cap = SPLINTD_IOBUF_MAX;
 
     if (in_real > 0) {
         ssize_t rd = resmgr_msgget(ctp, tls_iobuf, in_real, hdr);
@@ -479,11 +481,12 @@ static int io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb_
     /* Forward. We deliberately do NOT call iofunc_devctl_default() for a
      * forwarded command: it would answer generic DCMD_ALL_* itself instead
      * of letting the real driver respond, which would make splintd lie about
-     * the backend. The scratch buffer doubles as the devctl in/out area. */
+     * the backend. The scratch buffer doubles as the devctl in/out area; the
+     * driver is sent exactly the in_real bytes inspected above. */
     int ret_val = 0;
     attr_release(ocb);
     splintd_inflight_begin(ctp->rcvid);
-    int err = splintd_backend_devctl(ocb, dcmd, tls_iobuf, in_real, buf_cap, &ret_val);
+    int err = splintd_backend_devctl(ocb, dcmd, tls_iobuf, in_real, reply_cap, &ret_val);
     splintd_inflight_end();
     attr_reacquire(ocb);
     if (err != EOK)
@@ -493,7 +496,7 @@ static int io_devctl(resmgr_context_t *ctp, io_devctl_t *msg, RESMGR_OCB_T *ocb_
      * clamped to what the client can receive and what we buffered. */
     size_t out_nbytes = size_hint;
     if (out_nbytes > out_cap) out_nbytes = out_cap;
-    if (out_nbytes > buf_cap) out_nbytes = buf_cap;
+    if (out_nbytes > reply_cap) out_nbytes = reply_cap;
 
     memset(&msg->o, 0, sizeof msg->o);
     msg->o.ret_val = ret_val;

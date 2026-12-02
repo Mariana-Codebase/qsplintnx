@@ -24,6 +24,7 @@ splintd_pid() { pidin -p splintd -F "%a" 2>/dev/null | grep -E '^ *[0-9]+ *$' | 
 banner() { echo; echo "=== $* ==="; }
 
 cleanup() { slay splintd vendor_can splint-super.sh 2>/dev/null; }
+rm -f "$BIN/splintd.vstore"   # the supervisor resumes from it; start from RULES
 trap cleanup EXIT INT TERM
 
 # ---- A. relocated: fail-closed --------------------------------------------

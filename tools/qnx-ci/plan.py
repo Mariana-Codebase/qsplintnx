@@ -7,7 +7,7 @@ import os
 SECURE = os.environ.get("QNXCI_SECURE") == "1"
 # Every scenario starts from a clean slate: a script that leaves a daemon
 # behind must not change the next one (slay would also stop and ask).
-CLEAN = "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; "
+CLEAN = "slay -f splint-super.sh splintd vendor_can can_client >/dev/null 2>&1; sleep 1; "
 SP = "SECPOL=1 " if SECURE else ""
 
 
@@ -41,9 +41,9 @@ PLAN = [
    "expect": [r"OK: rules activated", r"TRIGGER: blocked"]},
 ]) + [
 
-  {"name": "forwarding integrity (fwdtest)",
+  {"name": "the driver receives exactly the inspected bytes, size-field trick included (patch loaded)",
    "cmd": CLEAN + T("vendor_can_t", "./vendor_can -p /dev/.splint/vendor_can") + " >/dev/null 2>&1 & sleep 1; "
-          + T("splintd_t", "./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl") + " & sleep 1; "
+          + T("splintd_t", "./splintd -r /data/q/cve-demo-0042.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl") + " & sleep 1; "
           + T("can_client_t", "./fwdtest -p /dev/vendor_can") + "; echo fwd_rc=$?",
    "expect": [r"RESULT: PASS", r"fwd_rc=0"], "timeout": 60},
 
@@ -87,6 +87,30 @@ PLAN = [
    "expect": [r" 128 ", r"activated"]},
   {"name": "integrity: version floor persisted",
    "cmd": "cat ver.store; slay -f splintd; sleep 1", "expect": [r"\b4\b"]},
+
+  {"name": "restart: the same versioned ruleset starts again; another at that version does not",
+   "cmd": CLEAN + "rm -f ver2.store; "
+          + T("splintd_t", "./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/ver2.store") + " & sleep 1; slay -f splintd; sleep 1; "
+          + "echo '# restart, same ruleset:'; "
+          + T("splintd_t", "./splintd -s /dev/ser2 -r /data/q/patch-v3.rules -c /dev/splint/ctl --version-store /data/q/ver2.store") + " & sleep 1; slay -f splintd; sleep 1; "
+          + "echo '# restart, another signed ruleset with version 3:'; "
+          + T("splintd_t", "./splintd -s /dev/ser2 -r /data/q/patch-v3b.rules -c /dev/splint/ctl --version-store /data/q/ver2.store") + "; echo rc=$?; cat ver2.store",
+   "expect": [r"# restart, same ruleset:[\s\S]*?ruleset /data/q/patch-v3\.rules signature verified[\s\S]*# restart, another",
+              r"another signed ruleset with version 3:[\s\S]*rollback refused: version 3 is not newer than active 3[\s\S]*rc=1",
+              r"\n3\s*\nsha512 [0-9a-f]{128}\s*\npath /data/q/patch-v3\.rules"]},
+
+  {"name": "supervised restart comes back with the patch loaded at run time",
+   "cmd": CLEAN + "rm -f splintd.vstore; "
+          + T("vendor_can_t", "./vendor_can -p /dev/.splint/vendor_can") + " >/dev/null 2>&1 & sleep 1; "
+          + ("TYPE=splintd_t " if SECURE else "") + "BIN=/data/q ./splint-super.sh >/tmp/super.log 2>&1 & sleep 2; "
+          + T("splintctl_t", "./splintctl reload /data/q/cve-demo-0042.rules") + "; "
+          + T("exploit_t", "./exploit -p /dev/vendor_can") + "; "
+          + "echo '# splintd killed'; slay -s KILL splintd; sleep 3; tail -5 /tmp/super.log; "
+          + T("exploit_t", "./exploit -p /dev/vendor_can") + "; "
+          + T("splintctl_t", "./splintctl stats") + " | head -3; " + CLEAN,
+   "expect": [r"OK: rules activated[\s\S]*TRIGGER: blocked[\s\S]*# splintd killed[\s\S]*resuming /data/q/cve-demo-0042\.rules[\s\S]*TRIGGER: blocked",
+              r"patches\s+1"],
+   "forbid": [r"TRIGGER: driver crashed"], "timeout": 60},
 
   {"name": "latency through splintd (idle, 100000 calls per series)",
    "cmd": CLEAN + SP + "N=100000 ./run_bench.sh", "timeout": 240,

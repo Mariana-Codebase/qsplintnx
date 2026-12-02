@@ -145,10 +145,11 @@ int  splintd_inflight_start(void);
 void splintd_inflight_begin(int rcvid);
 void splintd_inflight_end(void);
 int  splintd_inflight_kicked(void);
-/* Returns EOK or errno; *ret_val gets devctl's return_info. out buffer
- * is the same as in (devctl semantics), sized max(in_len, out_cap). */
+/* Returns EOK or errno; *ret_val gets devctl's return_info. The driver gets
+ * exactly buf[0..in_len) and may answer up to out_cap bytes into buf, which
+ * must hold max(in_len, out_cap). */
 int     splintd_backend_devctl(splintd_ocb_t *ocb, int dcmd, void *buf,
-                               size_t in_len, size_t buf_cap, int *ret_val);
+                               size_t in_len, size_t out_cap, int *ret_val);
 off_t   splintd_backend_lseek(splintd_ocb_t *ocb, off_t off, int whence);
 
 /* ---- clientinfo.c --------------------------------------------------- */

@@ -12,6 +12,7 @@
  * STATUS: cross-compiled with qcc for QNX 8.0 (gcc_ntox86_64) and validated on a QEMU/KVM target; see docs/qemu-validation.md.
  *
  * API references verified against the SDP 8.0 documentation:
+ *   devctlv() .../d/devctlv.html  (separate send and receive vectors)
  *   devctl()  .../d/devctl.html  (returns EOK or an errno, NOT -1/errno;
  *             dev_info_ptr receives the driver's return value)
  *   MsgInfo() / _msg_info  .../m/msginfo.html, .../m/_msg_info.html
@@ -27,6 +28,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <devctl.h>
+#include <sys/uio.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
@@ -285,32 +287,40 @@ off_t splintd_backend_lseek(splintd_ocb_t *ocb, off_t off, int whence)
 }
 
 /*
- * Forward a devctl to the backend. devctl() uses one buffer for both the TO
- * and FROM data, so the transfer is sized at buf_cap = max(in_len, reply cap,
- * command size hint). Only the first in_len bytes were delivered by the client
- * and inspected by the engine; buf is a reused scratch buffer, so anything
- * past in_len still holds bytes from a previous request. Those bytes must not
- * reach the driver: a FROM/TO command whose size hint or reply capacity makes
- * buf_cap exceed in_len would otherwise forward uninspected data that no rule
- * ever saw. Zero the tail so the driver sees exactly the inspected input
- * followed by defined zero padding.
- * devctl() returns EOK or an errno (it does not use the -1/errno convention)
- * and may retry on EINTR by returning EINTR itself.
- * https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/devctl.html
+ * Forward a devctl to the backend. The driver must receive exactly what the
+ * engine inspected: the client's in_len bytes, no more. devctl() uses one size
+ * for the data it sends and the space it receives into, so an earlier version
+ * sized the transfer at max(in_len, reply space, the size field in the
+ * command) and padded with zeros. That kept old bytes out, but a client could
+ * still send 16 bytes under a command whose size field said 2048, pass a rule
+ * on `len`, and have the driver receive 2048. devctlv() sends and receives
+ * through separate vectors, so the driver now gets in_len bytes and may answer
+ * up to out_cap. The reply area is zeroed first, so whatever the driver does
+ * not write is not left over from a previous request.
+ * devctlv() returns EOK or an errno (not -1/errno), EINTR included.
+ * https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/d/devctlv.html
  */
 int splintd_backend_devctl(splintd_ocb_t *ocb, int dcmd, void *buf,
-                           size_t in_len, size_t buf_cap, int *ret_val)
+                           size_t in_len, size_t out_cap, int *ret_val)
 {
     if (ocb->backend_fd < 0)
         return EBADF;
 
-    if (buf_cap > in_len)
-        memset((unsigned char *)buf + in_len, 0, buf_cap - in_len);
+    /* Send exactly the in_len bytes the engine inspected, and give the driver
+     * out_cap bytes to answer into. devctl() cannot separate the two: it sends
+     * and receives one size, so a command whose size field or reply space was
+     * larger than the client's payload used to reach the driver with more
+     * bytes (zeros) than the rules saw. devctlv() takes them apart. */
+    if (out_cap > in_len)
+        memset((unsigned char *)buf + in_len, 0, out_cap - in_len);
+    iov_t sv, rv;
+    SETIOV(&sv, buf, in_len);
+    SETIOV(&rv, buf, out_cap);
 
     int info = 0;
     int r;
     do {
-        r = devctl(ocb->backend_fd, dcmd, buf, buf_cap, &info);
+        r = devctlv(ocb->backend_fd, dcmd, 1, 1, &sv, &rv, &info);
     } while (r == EINTR && !splintd_inflight_kicked());
 
     if (ret_val != NULL)
