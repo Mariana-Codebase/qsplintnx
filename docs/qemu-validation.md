@@ -256,8 +256,8 @@ one harmless warning (the serial driver's `allow_attach` for `/dev/ser2` appears
 in both the base and the fragment), and the image boots.
 
 The same test plan then runs on the secure image, with every QSplintNX process
-started under its type (`on -T`). All 21 checks pass:
-[`docs/ci/20261202-145ad98-secure/`](ci/20261202-145ad98-secure/console.log).
+started under its type (`on -T`). All 22 checks pass:
+[`docs/ci/20261202-8f362ab-secure/`](ci/20261202-8f362ab-secure/console.log).
 The ones specific to secure mode:
 
     # ls /dev/secpolgenerate
@@ -351,7 +351,7 @@ this case ("Locking in the resource manager", Getting Started with QNX):
 sending frames, one reading, one polling status and seeking), 3000 iterations
 each:
 
-    15000 calls in 454 ms; errors send=0/0 read=0 status+seek=0
+    15000 calls in 518 ms; errors send=0/0 read=0 status+seek=0
     frames sent 6000, driver tx counter grew by 6000
     conctest same: PASS
 
@@ -359,19 +359,57 @@ each:
 meanwhile, kills the child, and uses the path again:
 
     child 1699861: blocking in read() on /dev/ser2
-    second open: tcgetattr answered in 0.3 ms, write answered in 6.5 ms
+    second open: tcgetattr answered in 0.0 ms, write answered in 6.6 ms
     blocked child reaped after SIGKILL
-    after the kill: tcgetattr answered in 0.0 ms
+    after the kill: tcgetattr answered in 0.1 ms
     conctest hol: PASS (independent open not blocked, path after kill ok)
 
 Both pass on the develop and the secure image
-([`docs/ci/20261202-145ad98-develop/`](ci/20261202-145ad98-develop/console.log),
-[`docs/ci/20261202-145ad98-secure/`](ci/20261202-145ad98-secure/console.log)).
+([`docs/ci/20261202-8f362ab-develop/`](ci/20261202-8f362ab-develop/console.log),
+[`docs/ci/20261202-8f362ab-secure/`](ci/20261202-8f362ab-secure/console.log)).
 The latency benchmark in the develop run shows no cost from the change: the
-median added latency through `splintd` is +31 µs for both calls, against +37 µs
-in the measurement above. A write or devctl the driver itself blocks on (`tcdrain`, a full
-transmit buffer) still keeps its worker until the driver answers; other opens are
-not held up by it.
+median added latency through `splintd` is +33 µs for both calls, against +37 µs
+in the measurement above. ### A client that gives up on a request the driver is holding
+
+A write or devctl that the driver itself keeps waiting (`tcdrain`, a full
+transmit buffer, a driver waiting on hardware) used to pin a `splintd` worker
+until the driver answered, even after the client had been interrupted or killed.
+When a client gives up, the kernel tells the server it is blocked on, which is
+`splintd`, not the driver, and nothing passed that on.
+
+Now each call `splintd` makes into the driver is marked in flight, with the
+client's `rcvid`. A watcher thread looks at the calls in flight every 200 ms;
+when `MsgInfo()` reports that the client asked to be unblocked, or the `rcvid` is
+gone, it sends the worker `SIGUSR2`. The kernel turns that into an unblock
+request to the driver, a driver that honours unblocks answers `EINTR`, and the
+backend call returns instead of being retried, so `splintd` answers the client
+(or simply frees the worker if the client died).
+
+To test it, `vendor_can -H` adds `TEST_HOLD`, a devctl the driver answers only
+when the caller gives up. `conctest unblock` interrupts one held request with
+`SIGALRM` after a second, kills another, and then checks that a new hold is
+accepted. Against the `splintd` from before the change:
+
+    1. a held request, the caller interrupted by SIGALRM after 1 s
+      child still blocked after 5 s
+    2. a held request whose caller is killed
+      child: TEST_HOLD returned Resource busy after 0 ms
+    conctest unblock: FAIL (signal LOST, kill LEFT IT HELD)
+
+([transcript](ci/20261202-c065d6f-unblock-before/console.log)), and with it,
+next to the same test straight at the driver:
+
+    # straight at the driver, for comparison:
+      child: TEST_HOLD returned Interrupted function call after 1001 ms
+    # through splintd:
+      child: TEST_HOLD returned Interrupted function call after 1061 ms
+      killed child reaped
+      child: TEST_HOLD returned Interrupted function call after 1141 ms
+    conctest unblock: PASS (signal passed through, kill released the driver)
+
+The extra 60 to 140 ms is the watcher's period. One case stays open by nature: a
+driver that ignores unblock requests keeps the worker until it answers, exactly
+as it would keep a client that called it directly.
 
 ## A stock QNX driver: devc-ser8250 on /dev/ser2
 

@@ -16,8 +16,9 @@ writes `docs/ci/<date>-<commit>-<develop|secure>/`:
 - `summary.json`, each step with pass/fail, what it expected and what was missing;
 - `ser2.out`, what reached the far end of the second UART.
 
-The plan has 21 steps: the live patch and the secpol bypass checks, shadow mode,
-forwarding integrity, same-open concurrency, the blocked-reader check, the stock
+The plan has 22 steps: the live patch and the secpol bypass checks, shadow mode,
+forwarding integrity, same-open concurrency, the blocked-reader check, the
+unblock pass-through to the driver, the stock
 serial driver, the integrity checks (tampered, unsigned, rollback, a newer
 version, a two-signature `.sig`, the persisted version floor, the demo-key
 warning and `--min-signers`), the latency benchmark, fail-closed/fail-open and
@@ -27,9 +28,10 @@ untyped shell cannot use the protected device.
 
 | Run | Image | Result |
 | --- | --- | --- |
-| [`20261202-145ad98-develop`](20261202-145ad98-develop/console.log) | `--secpol=develop` | 21/21 |
-| [`20261202-145ad98-secure`](20261202-145ad98-secure/console.log) | `--secpol=secure`, policy `demo/secpol/qsplint-secure.secpol` | 21/21 |
-| [`20261202-48cdbcf-develop`](20261202-48cdbcf-develop/console.log) | `--secpol=develop` | 21/21; its last step is the source of the secure policy |
+| [`20261202-8f362ab-develop`](20261202-8f362ab-develop/console.log) | `--secpol=develop` | 22/22 |
+| [`20261202-8f362ab-secure`](20261202-8f362ab-secure/console.log) | `--secpol=secure`, policy `demo/secpol/qsplint-secure.secpol` | 22/22 |
+| [`20261202-48cdbcf-develop`](20261202-48cdbcf-develop/console.log) | `--secpol=develop` | 21/21 (the plan before the unblock step); its last step is the source of the secure policy |
+| [`20261202-c065d6f-unblock-before`](20261202-c065d6f-unblock-before/console.log) | `--secpol=develop` | the unblock test against the `splintd` from before the change: fails, as expected |
 
 The secure image is built from `demo/secpol/qsplint-secure.secpol`, which
 `tools/qnx-ci/secure-policy.py` derives from a develop run

@@ -1,0 +1,60 @@
+
+non UEFI or UEFI+CSM boot
+ACPI table not found (0x4746434d)
+System behaves poorly without PCID support.
+Support for LAPIC timer TSC-deadline mode detected.
+overriding mask for controller 2, vector_base 0
+syspage::hypinfo::flags=0x00000000
+---> Starting policy generator
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+ target=1 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Loading security policy
+---> Starting slogger2
+---> Starting PCI Services
+---> Starting fsevmgr
+# ---> Starting devb
+---> Mounting file systems
+Path=0 - Intel 82371SB
+ target=0 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+
+ target=1 lun=0     Direct-Access(0) -          QEMU HARDDISK    Rev: 2.5+---> Mounting file systems
+
+Path=1 - Intel 82371SB
+ target=0 lun=0            CD-ROM(5) - QEMU     QEMU DVD-ROM     Rev: 2.5+
+---> Starting Networking
+---> Starting sshd
+---> Starting misc
+
+To exit QEMU, type <ctrl>a x
+
+[?7hProcess count:23
+Startup complete
+QNX noname 8.0.0 2024/12/01-16:49:11EST x86pc x86_64
+secpolgenerate: io-sock (pid:339982 uid:33 type:io_sock_t__run) failed to access /dev/usb/io-usb-otg
+secpolgenerate: io-sock (pid:339982 uid:33 type:io_sock_t__run) failed to access /dev/usb/io-usb-otg
+mkdir -p /data/p /data/q && mount -t dos /dev/hd1t6 /data/p; echo QNXCI-END-1
+QNXCI-END-1
+# cp /data/p/[a-z]* /data/q/ && cd /data/q && chmod 755 *; echo QNXCI-END-2
+QNXCI-END-2
+# export COLUMNS=200; uname -a; secpolctl -s 2>/dev/null || true; echo QNXCI-END-3
+QNX noname 8.0.0 2024/12/01-16:49:11EST x86pc x86_64
+QNXCI-END-3
+# ./vendor_can -H -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; ./conctest unblock /dev/vendor_can; echo QNXCI-END-4
+[1] 827394
+[2] 839699
+splintd: QSplintNX by MarianaCodebase; ruleset empty.rules signature verified (provenance OK; signed by demo; 1 of 1 keys required)
+splintd: WARNING: this build trusts the public demo signing key; do not deploy it (build with PRODUCTION=1 and your own keyring)
+conctest unblock: /dev/vendor_can
+  1. a held request, the caller interrupted by SIGALRM after 1 s
+  child still blocked after 5 s
+  2. a held request whose caller is killed
+  child: TEST_HOLD returned Resource busy after 0 ms
+  killed child reaped
+  3. the next hold is accepted (not EBUSY) and interrupted again
+  child: TEST_HOLD returned Resource busy after 0 ms
+conctest unblock: FAIL (signal LOST, kill LEFT IT HELD)
+QNXCI-END-4
+# QEMU: Terminated
+

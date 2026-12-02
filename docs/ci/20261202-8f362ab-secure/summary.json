@@ -1,5 +1,5 @@
 {
-  "label": "20261202-145ad98-secure",
+  "label": "20261202-8f362ab-secure",
   "booted": true,
   "steps": [
     {
@@ -9,7 +9,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 2.5
+      "seconds": 2.4
     },
     {
       "name": "--min-signers cannot exceed the keyring",
@@ -27,7 +27,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 8.6
+      "seconds": 8.4
     },
     {
       "name": "forwarding integrity (fwdtest)",
@@ -36,7 +36,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 3.7
+      "seconds": 3.5
     },
     {
       "name": "same-open concurrency: 4 threads on one fd",
@@ -63,7 +63,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 3.9
+      "seconds": 4.0
     },
     {
       "name": "head-of-line: a blocked reader does not stall other opens",
@@ -72,7 +72,16 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 3.2
+      "seconds": 3.1
+    },
+    {
+      "name": "a client's unblock reaches the driver through splintd (signal and kill)",
+      "cmd": "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; on -T vendor_can_t ./vendor_can -H -p /dev/.splint/vendor_can >/dev/null 2>&1 & sleep 1; on -T splintd_t ./splintd -r empty.rules -m /dev/vendor_can=/dev/.splint/vendor_can -c /dev/splint/ctl & sleep 1; echo '# through splintd:'; on -T can_client_t ./conctest unblock /dev/vendor_can; slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; ",
+      "pass": true,
+      "finished": true,
+      "missing": [],
+      "forbidden": [],
+      "seconds": 8.0
     },
     {
       "name": "integrity: prepare tampered and unsigned copies",
@@ -90,7 +99,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 1.5
+      "seconds": 1.4
     },
     {
       "name": "integrity: tampered ruleset refused",
@@ -153,7 +162,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 10.4
+      "seconds": 11.0
     },
     {
       "name": "fail-closed / fail-open behaviour",
@@ -162,7 +171,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 17.2
+      "seconds": 16.7
     },
     {
       "name": "watchdog respawns a wedged splintd",
@@ -171,7 +180,7 @@
       "finished": true,
       "missing": [],
       "forbidden": [],
-      "seconds": 12.0
+      "seconds": 11.6
     },
     {
       "name": "secure image: no policy generation running (uncovered actions are denied)",
@@ -192,9 +201,9 @@
       "seconds": 4.7
     }
   ],
-  "passed": 21,
-  "total": 21,
+  "passed": 22,
+  "total": 22,
   "ok": true,
-  "commit": "145ad98",
+  "commit": "8f362ab",
   "image": "secure"
 }

@@ -240,18 +240,18 @@ has a script that reproduces it and a recorded transcript.
 | Same-path interposition with `_RESMGR_FLAG_BEFORE` | `./run_shadow.sh` | [interposition and forwarding](docs/qemu-validation.md#interposition-and-forwarding-spike-s1--s3) |
 | A stock QNX driver (`devc-ser8250`) protected without being touched; same pid throughout | `./run_stockdrv.sh` | [stock devc-ser8250](docs/qemu-validation.md#a-stock-qnx-driver-devc-ser8250-on-devser2) |
 | Tampered, unsigned and older rulesets refused; a two-signature `.sig` accepted; the version floor survives a restart | `tools/qnx-ci/qnx-ci.sh`, [codelab step 15](docs/CODELAB.md#15-try-to-break-the-integrity-checks-qnx-target) | [INTEGRITY.md](docs/INTEGRITY.md), [CI runs](docs/ci/README.md) |
-| Four threads sharing one open; a client blocked in `read()` does not stall other opens, and killing it frees the path | `conctest same`, `conctest hol` | [concurrency](docs/qemu-validation.md#concurrency-one-open-shared-by-threads-and-many-opens-of-one-path) |
-| All of the above on a `--secpol=secure` image, every process under its type | `tools/qnx-ci/qnx-ci.sh --secure` | [secure mode](docs/qemu-validation.md#develop-mode-and-secure-mode), [run](docs/ci/20261202-145ad98-secure/console.log) |
+| Four threads sharing one open; a client blocked in `read()` does not stall other opens; a client that gives up on a request the driver is holding gets `EINTR` and frees the worker | `conctest same`, `conctest hol`, `conctest unblock` | [concurrency](docs/qemu-validation.md#concurrency-one-open-shared-by-threads-and-many-opens-of-one-path) |
+| All of the above on a `--secpol=secure` image, every process under its type | `tools/qnx-ci/qnx-ci.sh --secure` | [secure mode](docs/qemu-validation.md#develop-mode-and-secure-mode), [run](docs/ci/20261202-8f362ab-secure/console.log) |
 | Relocated mode fails closed when `splintd` dies; shadow mode fails open | `SECPOL=1 ./run_fail.sh` | [AVAILABILITY.md](docs/AVAILABILITY.md) |
 | A hung `splintd` is detected and respawned | `SECPOL=1 ./run_watchdog.sh` | [AVAILABILITY.md](docs/AVAILABILITY.md#a-wedged-daemon-not-just-a-dead-one) |
 | Latency, idle and under a flood | `LOAD=1 ./run_bench.sh` | [latency](docs/qemu-validation.md#latency-measured-on-this-qemukvm-target) |
 
 ![The stock devc-ser8250 driver with and without splintd in front of it.](docs/img/stock-driver.png)
 
-`tools/qnx-ci/qnx-ci.sh` runs every row of this table as one 21-step plan: it
+`tools/qnx-ci/qnx-ci.sh` runs every row of this table as one 22-step plan: it
 builds the QNX binaries with `qcc`, boots the image, checks each step's output and
 keeps the console transcript in [`docs/ci/`](docs/ci/README.md). The latest runs
-pass 21 of 21 on both the develop and the secure image. On the host, GitHub CI
+pass every step on both the develop and the secure image. On the host, GitHub CI
 runs the eight C suites, the same suites under ASan and UBSan, the 36 `secpolgen`
 tests, a shell syntax check, a 30-second fuzz run of the rule parser, and a
 check that the WebAssembly build of the core decides exactly like the native one.
@@ -310,9 +310,8 @@ This marks the binary; it is not a cryptographic proof of who built it.
 - The trust anchor is in software: public keys compiled into `splintd`, revoked
   by rebuilding it. Keys held in secure hardware and a verified boot chain for
   the `splintd` binary are platform work.
-- A write or devctl that the driver itself blocks on keeps its worker thread
-  until the driver answers; only reads on terminal devices are interrupted when
-  the client gives up.
+- A driver that ignores unblock requests keeps a `splintd` worker until it
+  answers, as it would keep a client that called it directly.
 - Inspection is per message. Protocols whose meaning spans several messages, and
   data exchanged through shared memory, are out of scope.
 - Two resource managers protected so far: the demo `vendor_can` and the stock
