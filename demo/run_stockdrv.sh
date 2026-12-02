@@ -17,6 +17,11 @@
 # that host file, which is the outside evidence that data reached the UART.
 #
 # Environment:
+#   SECPOL  if 1 (a --secpol=secure image), start splintd as splintd_t, splintctl
+#           as splintctl_t, and the clients of the protected path as
+#           ser_client_t, the type the policy lets reach /dev/ser2 only
+#           through splintd. The unprotected steps (baseline, after removal)
+#           run as the console shell, which may still talk to the driver.
 #   PACE    seconds to pause before each step (default: none)
 #   CLEAR   if 1, clear the screen before each step (for screen recordings)
 #   BIN   directory with the binaries and rules (default: the script's dir)
@@ -30,6 +35,11 @@ cd "$BIN" || exit 1
 
 RC=0
 fail() { echo "  !! $*"; RC=1; }
+
+run_as() {   # run_as TYPE cmd...   (TYPE used only when SECPOL=1)
+    _t=$1; shift
+    if [ "$SECPOL" = 1 ]; then on -T "$_t" "$@"; else "$@"; fi
+}
 
 cleanup() {
     [ -n "$SPLINTD_PID" ] && kill "$SPLINTD_PID" 2>/dev/null
@@ -58,29 +68,35 @@ banner "2. baseline, no splintd: the driver accepts line changes"
 ./sertest -a -p "$PUBLIC" || fail "baseline sertest"
 
 banner "3. splintd shadows $PUBLIC with a signed ruleset"
-./splintd -s "$PUBLIC" -r "$RULES" -c "$CTL" >/tmp/splintd_ser.log 2>&1 &
+run_as splintd_t ./splintd -s "$PUBLIC" -r "$RULES" -c "$CTL" >/tmp/splintd_ser.log 2>&1 &
 SPLINTD_PID=$!
 sleep 1
 cat /tmp/splintd_ser.log
 kill -0 "$SPLINTD_PID" 2>/dev/null || { fail "splintd did not start"; exit 1; }
 
 banner "4. through splintd: data passes, line changes are refused"
-./sertest -e -p "$PUBLIC" || fail "patched sertest"
+run_as ser_client_t ./sertest -e -p "$PUBLIC" || fail "patched sertest"
 
 banner "5. the stock stty utility gets the same answer"
-# QNX stty exits 0 even when its tcsetattr() fails, so its exit status says
-# nothing. What matters is the speed the driver reports afterwards.
-baud_of() { stty < "$PUBLIC" 2>/dev/null | sed -n 's/.*baud=\([0-9]*\).*/\1/p'; }
-B0=$(baud_of)
-echo "driver reports baud=$B0"
-stty baud=9600 < "$PUBLIC"
-B1=$(baud_of)
-echo "after 'stty baud=9600': driver reports baud=$B1"
-[ -n "$B0" ] && [ "$B0" = "$B1" ] || fail "stty changed the line speed through splintd"
+if [ "$SECPOL" = 1 ]; then
+    # stty reads the port the shell opened for it on stdin, so the open would
+    # be the console's, not ser_client_t's; sertest above made the same call.
+    echo "skipped with SECPOL=1 (the shell, not stty, would open $PUBLIC)"
+else
+    # QNX stty exits 0 even when its tcsetattr() fails, so its exit status says
+    # nothing. What matters is the speed the driver reports afterwards.
+    baud_of() { stty < "$PUBLIC" 2>/dev/null | sed -n 's/.*baud=\([0-9]*\).*/\1/p'; }
+    B0=$(baud_of)
+    echo "driver reports baud=$B0"
+    stty baud=9600 < "$PUBLIC"
+    B1=$(baud_of)
+    echo "after 'stty baud=9600': driver reports baud=$B1"
+    [ -n "$B0" ] && [ "$B0" = "$B1" ] || fail "stty changed the line speed through splintd"
+fi
 
 banner "6. what splintd recorded"
-./splintctl -c "$CTL" stats
-./splintctl -c "$CTL" events -n 8
+run_as splintctl_t ./splintctl -c "$CTL" stats
+run_as splintctl_t ./splintctl -c "$CTL" events -n 8
 
 banner "7. the driver was never restarted"
 DRV1=$(drv_pid)
