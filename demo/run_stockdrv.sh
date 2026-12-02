@@ -42,7 +42,7 @@ run_as() {   # run_as TYPE cmd...   (TYPE used only when SECPOL=1)
 }
 
 cleanup() {
-    [ -n "$SPLINTD_PID" ] && kill "$SPLINTD_PID" 2>/dev/null
+    [ -n "$SPLINTD_PID" ] && { kill "$SPLINTD_PID" 2>/dev/null; slay -f splintd >/dev/null 2>&1; }
 }
 trap cleanup EXIT INT TERM
 
@@ -104,7 +104,8 @@ echo "driver pid before: $DRV0  now: $DRV1"
 [ "$DRV0" = "$DRV1" ] || fail "driver pid changed"
 
 banner "8. remove the shadow: behaviour returns to baseline"
-kill "$SPLINTD_PID"; wait "$SPLINTD_PID" 2>/dev/null; SPLINTD_PID=
+# With SECPOL=1 the pid in $! is `on`'s, not splintd's, so stop it by name.
+kill "$SPLINTD_PID" 2>/dev/null; slay -f splintd >/dev/null 2>&1; SPLINTD_PID=
 sleep 1
 ./sertest -a -p "$PUBLIC" || fail "post-removal sertest"
 DRV2=$(drv_pid)
