@@ -219,7 +219,7 @@ static int splintd_lock_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_T 
     (void)ctp; (void)reserved;
     splintd_ocb_t *ocb = ocb_;
     pthread_mutex_lock(&ocb->lock);
-    iofunc_attr_lock(ocb->hdr.attr);
+    iofunc_attr_lock(&ocb->hdr.attr->attr);
     return EOK;
 }
 
@@ -227,7 +227,7 @@ static int splintd_unlock_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_
 {
     (void)ctp; (void)reserved;
     splintd_ocb_t *ocb = ocb_;
-    iofunc_attr_unlock(ocb->hdr.attr);
+    iofunc_attr_unlock(&ocb->hdr.attr->attr);
     pthread_mutex_unlock(&ocb->lock);
     return EOK;
 }
@@ -235,8 +235,8 @@ static int splintd_unlock_ocb(resmgr_context_t *ctp, void *reserved, RESMGR_OCB_
 /* Around a call into the backend, let go of the attribute (shared by every
  * open of the path) and keep the OCB. Everything is relocked before the
  * handler returns, as the library expects. */
-static inline void attr_release(splintd_ocb_t *ocb)  { iofunc_attr_unlock(ocb->hdr.attr); }
-static inline void attr_reacquire(splintd_ocb_t *ocb) { iofunc_attr_lock(ocb->hdr.attr); }
+static inline void attr_release(splintd_ocb_t *ocb)  { iofunc_attr_unlock(&ocb->hdr.attr->attr); }
+static inline void attr_reacquire(splintd_ocb_t *ocb) { iofunc_attr_lock(&ocb->hdr.attr->attr); }
 
 /* ------------------------------------------------------------------ */
 /* Handlers.                                                           */
@@ -285,9 +285,9 @@ static int io_open(resmgr_context_t *ctp, io_open_t *msg,
 
     /* Connect messages get no lock_ocb; take the attribute ourselves so the
      * open counts in it change atomically with close_ocb's (recursive lock). */
-    iofunc_attr_lock(map);
+    iofunc_attr_lock(&map->attr);
     int status = iofunc_open_default(ctp, msg, &map->attr, extra);
-    iofunc_attr_unlock(map);
+    iofunc_attr_unlock(&map->attr);
 
     tls_pending.valid = 0;
 
