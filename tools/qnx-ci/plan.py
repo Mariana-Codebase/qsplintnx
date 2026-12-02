@@ -5,6 +5,9 @@
 import os
 
 SECURE = os.environ.get("QNXCI_SECURE") == "1"
+# Every scenario starts from a clean slate: a script that leaves a daemon
+# behind must not change the next one (slay would also stop and ask).
+CLEAN = "slay -f splintd vendor_can can_client >/dev/null 2>&1; sleep 1; "
 
 PLAN = [
   {"name": "splintd reports its signers and warns about the demo key",
@@ -17,14 +20,14 @@ PLAN = [
    "expect": [r"--min-signers must be 1\.\.1", r"rc=1"]},
 
   {"name": "live patch demo (relocated driver, secpol types)",
-   "cmd": "SECPOL=1 ./run_demo.sh", "timeout": 240,
+   "cmd": CLEAN + "SECPOL=1 ./run_demo.sh", "timeout": 240,
    "expect": [r"TRIGGER: driver crashed", r"OK: rules activated", r"TRIGGER: blocked \(errno=1",
               r"BLOCK reason=patch rule=CVE-DEMO-0042", r"cannot open /dev/\.splint/vendor_can",
               r"splintctl_t exit 0"],
    "forbid": [r"getcwd: Operation not permitted"]},
 
   {"name": "shadow mode on the original path",
-   "cmd": "./run_shadow.sh", "timeout": 180,
+   "cmd": CLEAN + "./run_shadow.sh", "timeout": 180,
    "expect": [r"OK: rules activated", r"TRIGGER: blocked"]},
 
   {"name": "forwarding integrity (fwdtest)",
@@ -39,7 +42,7 @@ PLAN = [
   {"name": "stop", "cmd": "slay -f splintd vendor_can; sleep 1; echo stopped", "expect": [r"stopped"]},
 
   {"name": "stock QNX driver devc-ser8250 behind splintd",
-   "cmd": "./run_stockdrv.sh", "timeout": 240,
+   "cmd": CLEAN + "./run_stockdrv.sh", "timeout": 240,
    "expect": [r"STOCKDRV_RC=0"]},
 
   {"name": "head-of-line: a blocked reader does not stall other opens",
@@ -68,15 +71,15 @@ PLAN = [
    "cmd": "cat ver.store; slay -f splintd; sleep 1", "expect": [r"\b4\b"]},
 
   {"name": "latency through splintd (idle, 100000 calls per series)",
-   "cmd": "N=100000 ./run_bench.sh", "timeout": 240,
+   "cmd": CLEAN + "N=100000 ./run_bench.sh", "timeout": 240,
    "expect": [r"get_status", r"set_filter"]},
 
   {"name": "fail-closed / fail-open behaviour",
-   "cmd": "SECPOL=1 ./run_fail.sh", "timeout": 240,
+   "cmd": CLEAN + "SECPOL=1 ./run_fail.sh", "timeout": 240,
    "expect": [r"C\. supervised", r"B\. shadow mode"]},
 
   {"name": "watchdog respawns a wedged splintd",
-   "cmd": "SECPOL=1 ./run_watchdog.sh", "timeout": 120,
+   "cmd": CLEAN + "SECPOL=1 ./run_watchdog.sh", "timeout": 120,
    "expect": [r"4\. recovered[\s\S]*ping OK"]},
 
   # Kept in the transcript for the secure-mode policy: what develop mode let
