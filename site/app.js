@@ -3,6 +3,7 @@ import { loadSplint } from "./splint.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : w.endsWith("ch") ? "es" : "s"}`;
 const hex8 = (n) => "0x" + (n >>> 0).toString(16).padStart(8, "0");
 
 /* ------------------------------------------------------------------ */
@@ -24,7 +25,7 @@ const CHAPTERS = [
 function initPlayer() {
   if (!window.AsciinemaPlayer) return;
   const player = window.AsciinemaPlayer.create("console.cast", $("player"), {
-    cols: 110, rows: 30, fit: "width", terminalFontSize: "small", poster: "npt:1:12",
+    cols: 110, rows: 30, fit: "width", terminalFontSize: "small", poster: "npt:1:16",
     theme: "asciinema", markers: CHAPTERS.map(([t, l]) => [t, l]), controls: true,
     terminalFontFamily: "'Fira Mono', ui-monospace, monospace",
   });
@@ -58,12 +59,12 @@ function initPlayer() {
 const VCAN = "/dev/vendor_can";
 const MSGS = {
   vcan: [
-    { label: "Exploit: SET_FILTER, 200 bytes", danger: true, m: { op: "devctl", path: VCAN, dcmd: 0x80400505, declared: 64, len: 200, client: "exploit" } },
-    { label: "SET_FILTER, 32 bytes", m: { op: "devctl", path: VCAN, dcmd: 0x80400505, declared: 64, len: 32, client: "can_client" } },
+    { label: "Exploit: SET_FILTER, 200 bytes", danger: true, m: { op: "devctl", path: VCAN, dcmd: 0x80400505, declared: 200, len: 200, client: "exploit" } },
+    { label: "SET_FILTER, 32 bytes", m: { op: "devctl", path: VCAN, dcmd: 0x80400505, declared: 32, len: 32, client: "can_client" } },
     { label: "SEND_FRAME", m: { op: "devctl", path: VCAN, dcmd: 0x80100502, declared: 16, len: 16, client: "can_client" } },
     { label: "GET_STATUS", m: { op: "devctl", path: VCAN, dcmd: 0x40100501, declared: 16, len: 0, client: "can_client" } },
     { label: "read 64 bytes", m: { op: "read", path: VCAN, dcmd: 0, declared: 64, len: 64, client: "can_client" } },
-    { label: "SET_FILTER from another app", m: { op: "devctl", path: VCAN, dcmd: 0x80400505, declared: 64, len: 32, client: "other_app" } },
+    { label: "SET_FILTER from another app", m: { op: "devctl", path: VCAN, dcmd: 0x80400505, declared: 32, len: 32, client: "other_app" } },
   ],
   ser: [
     { label: "tcsetattr on /dev/ser2", danger: true, m: { op: "devctl", path: "/dev/ser2", dcmd: 0x804c7414, declared: 76, len: 76, client: "sertest" } },
@@ -156,7 +157,7 @@ function renderActive() {
   const a = active;
   const differs = a.name && activeText !== $("rules").value;
   $("activeRs").innerHTML = (a.name
-    ? `<span>active: <b>${esc(a.name)}</b></span><span>version <b>${a.version || "none"}</b></span><span>${a.signed ? "<b>signed</b>" : "<b>unsigned (--no-verify)</b>"}</span><span>${a.patches} patch · ${a.profiles} profile</span><span>version floor <b>${floor}</b></span>`
+    ? `<span>active: <b>${esc(a.name)}</b></span><span>version <b>${a.version || "none"}</b></span><span>${a.signed ? "<b>signed</b>" : "<b>unsigned (--no-verify)</b>"}</span><span>${plural(a.patches, "patch")} · ${plural(a.profiles, "profile")}</span><span>version floor <b>${floor}</b></span>`
     : `<span>No ruleset active: splintd forwards every message. Press <b>splintctl reload</b>.</span>`)
     + (a.name || floor ? `<button class="btn ghost" id="restart" title="Start a fresh splintd with no ruleset and no stored version floor">restart splintd</button>` : "")
     + (differs ? `<span class="warn">The editor shows something other than the active ruleset. Messages are decided by the active one.</span>` : "");
@@ -190,7 +191,11 @@ function reload() {
   if (verify && !signed) { logLine("b", `ERROR: signature verification failed for ${name}; active ruleset unchanged`); return flash(false); }
   if (!parse.ok) { logLine("b", `ERROR: ${name}:${parse.line}:${parse.col}: ${parse.message}; active ruleset unchanged`); return flash(false); }
   const v = parse.version;
-  if (floor > 0 && v <= floor) {
+  // splintd accepts the ruleset that is already active again at the floor
+  // version (same bytes, same SHA-512), so a restart or a repeated reload of
+  // the current patch is not mistaken for a rollback.
+  const sameAsActive = activeText !== null && text === activeText;
+  if (floor > 0 && v <= floor && !(v === floor && sameAsActive)) {
     logLine("b", v === 0
       ? `ERROR: rollback refused: unversioned ruleset while version ${floor} is active`
       : `ERROR: rollback refused: version ${v} is not newer than active ${floor}`);
@@ -201,7 +206,7 @@ function reload() {
   if (v > floor) floor = v;
   activeText = text;
   active = { name, version: v, signed, patches: r.patches, profiles: r.profiles };
-  logLine("a", `OK: rules activated (${r.patches} patch, ${r.profiles} profile${v ? `, version ${v}` : ""})`);
+  logLine("a", `OK: rules activated (${plural(r.patches, "patch")}, ${plural(r.profiles, "profile")}${v ? `, version ${v}` : ""})`);
   hitLine = 0;
   renderActive(); renderEditor(); flash(true);
 }
@@ -321,7 +326,7 @@ function bench() {
   setTimeout(() => {
     const ms = sp.bench(m, n);
     const ns = (ms * 1e6) / n;
-    $("benchOut").innerHTML = `${ns.toFixed(ns < 10 ? 1 : 0)} ns per decision in this browser (${ms.toFixed(0)} ms for ${n.toLocaleString("en")}). On the QEMU target, splintd's full decision including bookkeeping measured about 1.3&nbsp;µs.`;
+    $("benchOut").innerHTML = `<b>${ns.toFixed(ns < 10 ? 1 : 0)} ns</b> per decision in this browser (${ms.toFixed(0)} ms for ${n.toLocaleString("en")}). On the QEMU target, splintd's full decision including bookkeeping measured about 1.3&nbsp;µs.`;
   }, 30);
 }
 
