@@ -314,8 +314,17 @@ This marks the binary; it is not a cryptographic proof of who built it.
   the `splintd` binary are platform work.
 - A driver that ignores unblock requests keeps a `splintd` worker until it
   answers, as it would keep a client that called it directly.
-- Inspection is per message. Protocols whose meaning spans several messages, and
-  data exchanged through shared memory, are out of scope.
+- Inspection is per message. Protocols whose meaning spans several messages are
+  out of scope: if a rule blocks the second step of a sequence, the driver keeps
+  whatever state the first step left, and the refusal shows in the event log.
+- `splintd` mediates open, read, write, devctl and lseek, and refuses `_IO_MSG`.
+  It does not forward `_IO_MMAP`, and anything a client does through a memory
+  mapping (a register window, a DMA buffer, shared memory handed out by the
+  driver) is not a message, so a driver whose interface is a mapped window is
+  protected only at open. Mapping physical memory directly with
+  `mmap_device_memory()` is gated by the process manager's `mem_phys` ability,
+  which the secure policy gives to none of the client types; no test exercises
+  that yet.
 - Two resource managers protected so far: the demo `vendor_can` and the stock
   serial driver. Block devices and the network stack have not been tried.
 - The anti-rollback floor lives in an ordinary file; a hardware monotonic

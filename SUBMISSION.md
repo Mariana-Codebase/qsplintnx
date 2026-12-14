@@ -104,8 +104,12 @@ them at once with `tools/qnx-ci/qnx-ci.sh`.
   hardware monotonic counter (RPMB, eFuses, a TPM NV counter).
 - Timing is characterized under emulation only; a WCET analysis and a physical
   ARM64 board are the next step for a hard real-time claim.
-- Inspection is per message; stateful multi-message protocols and shared-memory
-  interactions are not yet covered.
+- Inspection is per message; stateful multi-message protocols are not covered.
+- Memory mappings are outside what `splintd` sees. It does not forward
+  `_IO_MMAP`, and register windows, DMA buffers or shared memory used through a
+  mapping are not messages, so such a driver is protected only at open. Direct
+  physical mappings need the `mem_phys` ability, which the secure policy gives
+  to no client type; that is not yet tested.
 - Two resource managers are protected on target, the demo driver and the stock
   serial driver. Block devices and the network stack have not been tried.
 
