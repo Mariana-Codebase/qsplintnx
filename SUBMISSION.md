@@ -1,6 +1,6 @@
 # QSplintNX — QNX Global Hackathon 2026 submission
 
-**Category:** Low-level Software · **Platform:** QNX 8.0 / C · **Author:** MarianaCodebase
+**Category:** Automotive & Mobility · **Platform:** QNX 8.0 / C · **Author:** MarianaCodebase
 
 ## The problem
 
